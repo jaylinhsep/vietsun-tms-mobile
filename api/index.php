@@ -3809,7 +3809,7 @@ try {
         // GET/POST cuoc/ketoan-vs & cuoc/ketoan-vs-sync:
         // - Cơ chế Cache MySQL (tms_ketoan_bookings_cache) + Slim Payload giúp mở tab Kế Toán VS trong < 0.2s (0s chờ TMS gốc, không bao giờ nghẽn cổ chai).
         // - Đồng bộ cuốn chiếu từng cửa sổ nhỏ (cuoc/ketoan-vs-sync) hoặc đồng bộ nhanh 7 ngày gần nhất (~2-3s).
-        if ($route === 'cuoc/ketoan-vs' || $route === 'cuoc/ketoan-vs-sync') {
+        if ($route === 'cuoc/ketoan-vs' || $route === 'cuoc/ketoan-vs-sync' || $route === 'cuoc/ketoan-vs-recent') {
             $pdo->exec("
                 CREATE TABLE IF NOT EXISTS `tms_ketoan_bookings_cache` (
                     `id_po` VARCHAR(32) PRIMARY KEY,
@@ -4004,6 +4004,11 @@ try {
                     'tinhNhanPo'             => (string)($item['tinhNhanPo'] ?? ''),
                     'noiLayContPo'           => (string)($item['noiLayContPo'] ?? ''),
                     'noiHaContPo'            => (string)(($item['noiHaContPo'] ?? '') ?: ($item['cangDiPo'] ?? ($item['cangDenPo'] ?? ''))),
+                    'tenHangHoaPo'           => (string)($item['tenHangHoaPo'] ?? ($item['loaiHangPo'] ?? '')),
+                    'ngayTauPo'              => (string)($item['ngayTauPo'] ?? ($item['etaPo'] ?? '')),
+                    'userTaoPo'              => (string)($item['userTaoPo'] ?? ($item['nguoiTaoPo'] ?? ($item['userPo'] ?? ''))),
+                    'timeTaoPo'              => (string)($item['timeTaoPo'] ?? ($item['ngayTaoPo'] ?? '')),
+                    'idBookingDoor'          => (string)($item['idBookingDoor'] ?? ($item['idDoorPo'] ?? ($item['idPlanPo'] ?? ''))),
                     'donViVcPo'              => (string)($item['donViVcPo'] ?? ''),
                     'soXePo'                 => (string)($item['soXePo'] ?? ''),
                     '_driverName'            => $drvName,
@@ -4026,6 +4031,9 @@ try {
                     'canTruViPhanPo'         => $canTruViPham,
                     'chiHoNangContPo'        => $chiHoNangCont,
                     'chiHoHaContPo'          => $chiHoHaCont,
+                    'neoXeDuongCamPo'        => (int)($dInfo['neoXeDuongCamPo'] ?? ($item['neoXeDuongCamPo'] ?? 0)),
+                    'cpduongcam'             => (int)($dInfo['cpduongcam'] ?? ($item['cpduongcam'] ?? 0)),
+                    'cpkhacpo'               => (int)($dInfo['cpkhacpo'] ?? ($item['cpkhacpo'] ?? 0)),
                     'cpBocXepChiHoPo'        => $cpBocXepChiHo,
                     'donGia1ThucTraChoxePo'  => $donGiaVendor > 0 ? $donGiaVendor : null,
                     'doanGia1ChuaVATpo'      => $doanGia1ChuaVat,
@@ -4140,6 +4148,99 @@ try {
                     'savedCount' => $savedCount,
                     'debitCount' => count($debitMap)
                 ]);
+                exit;
+            }
+
+            // ROUTE 1B: GET/POST cuoc/ketoan-vs-recent — Tìm 5 booking gần nhất có kế hoạch cho cùng Kho / Địa chỉ trong toàn bộ 6 tháng lưu trữ MySQL
+            if ($route === 'cuoc/ketoan-vs-recent') {
+                $excludeId = trim((string)($_GET['excludeId'] ?? ($jsonBody['excludeId'] ?? '')));
+                $kho       = trim((string)($_GET['kho']       ?? ($jsonBody['kho']       ?? '')));
+                $diaChi    = trim((string)($_GET['diaChi']    ?? ($jsonBody['diaChi']    ?? '')));
+                $khach     = trim((string)($_GET['khach']     ?? ($jsonBody['khach']     ?? '')));
+                $limit     = max(1, min(15, (int)($_GET['limit'] ?? ($jsonBody['limit'] ?? 5))));
+
+                $normFn = function($str) {
+                    $s = mb_strtolower(trim((string)$str), 'UTF-8');
+                    $s = preg_replace('/[àáạảãâầấậẩẫăằắặẳẵ]/u', 'a', $s);
+                    $s = preg_replace('/[èéẹẻẽêềếệểễ]/u', 'e', $s);
+                    $s = preg_replace('/[ìíịỉĩ]/u', 'i', $s);
+                    $s = preg_replace('/[òóọỏõôồốộổỗơờớợởỡ]/u', 'o', $s);
+                    $s = preg_replace('/[ùúụủũưừứựửữ]/u', 'u', $s);
+                    $s = preg_replace('/[ỳýỵỷỹ]/u', 'y', $s);
+                    $s = preg_replace('/đ/u', 'd', $s);
+                    $s = preg_replace('/[^a-z0-9\s]/u', ' ', $s);
+                    return trim(preg_replace('/\s+/', ' ', $s));
+                };
+
+                $targetKho   = $normFn($kho);
+                $targetDia   = $normFn($diaChi);
+                $targetKhach = $normFn($khach);
+                $shortDiaKey = '';
+                if ($diaChi !== '') {
+                    $firstSeg = trim(explode(',', $diaChi)[0] ?? '');
+                    $shortDiaKey = $normFn($firstSeg);
+                }
+
+                // Tìm trong MySQL Cache (ưu tiên lọc nhanh bằng LIKE trước, nếu chưa đủ 5 dòng thì quét rộng trong kho 6 tháng)
+                $tier1 = []; // Cùng Kho + Địa chỉ / Cùng Kho + Khách
+                $tier2 = []; // Cùng Kho hoặc cùng Địa chỉ KCN/Lô
+                $tier3 = []; // Cùng Khách hàng
+                $seenIds = [];
+                if ($excludeId !== '') $seenIds[$excludeId] = true;
+
+                $stAll = $pdo->query("
+                    SELECT `id_po`, `payload_json`
+                    FROM `tms_ketoan_bookings_cache`
+                    ORDER BY `trip_date` DESC, CAST(`id_po` AS UNSIGNED) DESC
+                    LIMIT 40000
+                ");
+                while ($row = $stAll->fetch()) {
+                    $pid = (string)($row['id_po'] ?? '');
+                    if ($pid === '' || isset($seenIds[$pid])) continue;
+                    $pJson = $row['payload_json'] ?? '';
+                    if ($pJson === '') continue;
+
+                    // Quick pre-check before json_decode if possible
+                    $it = json_decode($pJson, true);
+                    if (!is_array($it)) continue;
+
+                    // Chỉ lấy các booking đã có kế hoạch / điều xe hoặc đã nhập đơn giá
+                    $hasPlan = !empty($it['soContPo']) || !empty($it['soXePo']) || !empty($it['donViVcPo']) || !empty($it['donGiaDebitPo']) || !empty($it['donGia1ThucTraChoxePo']);
+                    if (!$hasPlan) continue;
+
+                    $rKho   = $normFn($it['khoNhanHangPo'] ?? '');
+                    $rDia   = $normFn($it['diaChiNhanPo'] ?? '');
+                    $rKhach = $normFn($it['tenKhachPo'] ?? '');
+
+                    $sameKho = ($targetKho !== '' && $rKho !== '' && ($rKho === $targetKho || (strlen($targetKho) > 6 && (strpos($rKho, $targetKho) !== false || strpos($targetKho, $rKho) !== false))));
+                    $sameDia = ($targetDia !== '' && $rDia !== '' && ($rDia === $targetDia || (strlen($shortDiaKey) >= 5 && strpos($rDia, $shortDiaKey) !== false)));
+                    $sameKhach = ($targetKhach !== '' && $rKhach !== '' && $rKhach === $targetKhach);
+
+                    if (($sameKho && $sameDia) || ($sameKho && $sameKhach) || ($sameDia && $sameKhach)) {
+                        $tier1[] = $it;
+                        $seenIds[$pid] = true;
+                        if (count($tier1) >= $limit) break;
+                    } elseif ($sameKho || $sameDia) {
+                        if (count($tier2) < $limit) {
+                            $tier2[] = $it;
+                            $seenIds[$pid] = true;
+                        }
+                    } elseif ($sameKhach) {
+                        if (count($tier3) < $limit) {
+                            $tier3[] = $it;
+                            $seenIds[$pid] = true;
+                        }
+                    }
+                }
+
+                $merged = array_merge($tier1, $tier2, $tier3);
+                $recentList = array_slice($merged, 0, $limit);
+
+                echo json_encode([
+                    'ok'     => true,
+                    'count'  => count($recentList),
+                    'recent' => $recentList
+                ], JSON_UNESCAPED_UNICODE);
                 exit;
             }
 
