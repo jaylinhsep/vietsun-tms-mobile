@@ -2588,8 +2588,8 @@
         </div>
       </div>
       <div class="sheet-footer" style="flex-wrap:wrap;">
-        <button type="button" class="btn-secondary-lg" style="background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;" onclick="sharePklPdf()" title="Trên Mobile: Chia sẻ trực tiếp vào App Zalo • Trên Máy tính: Copy thẳng ảnh Phiếu PKL vào bộ nhớ tạm & mở App Zalo PC (Chỉ cần bấm Ctrl+V)">
-          💬 Gửi Zalo (Copy & Mở App)
+        <button type="button" class="btn-secondary-lg" style="background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;" onclick="sharePklPdf()" title="Trên Mobile: Chia sẻ file PDF vào App Zalo • Trên Máy tính: Tự động xuất/tải file PDF của Booking & mở thẳng App Zalo PC">
+          📤 Gửi Zalo (File PDF)
         </button>
         <button type="button" class="btn-secondary-lg" style="background:#ecfdf5;color:#047857;border-color:#a7f3d0;" onclick="downloadPklPdf()">
           📥 Tải PDF
@@ -6482,48 +6482,31 @@
       }
     }
 
-    async function copyPklImageAndOpenZaloDesktop() {
-      const canvas = document.getElementById("pklCanvas");
+    async function exportPklPdfAndOpenZaloDesktop() {
+      const fileName = getPklFileName();
       const statusText = document.getElementById("pklStatusText");
-      let copiedImage = false;
 
-      if (canvas && navigator.clipboard && window.ClipboardItem) {
-        try {
-          const pngBlob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
-          if (pngBlob) {
-            await navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob })]);
-            copiedImage = true;
-          }
-        } catch (clipErr) {
-          console.warn("Clipboard image copy warning:", clipErr);
-        }
+      // 1. Luôn xuất & tải file PDF của Booking đó về máy (PKL_SOXE_SOCONT.pdf)
+      downloadPklPdf();
+
+      // 2. Sau 250ms tự động gọi giao thức zalo:// để bật cửa sổ App Zalo PC (cài từ file .exe)
+      setTimeout(() => {
+        launchZaloDesktopApp();
+      }, 250);
+
+      if (statusText) {
+        statusText.style.color = "#1d4ed8";
+        statusText.innerHTML = `📥 <b>Đã xuất file PDF (${escapeAttr(fileName)})</b> & mở App Zalo PC ➔ Bạn kéo file PDF vừa tải ở góc trình duyệt thả vào khung chat Zalo!`;
       }
-
-      // Gọi giao thức zalo:// để bật cửa sổ Zalo PC (cài từ file .exe) lên trên cùng
-      launchZaloDesktopApp();
-
-      if (copiedImage) {
-        if (statusText) {
-          statusText.style.color = "#1d4ed8";
-          statusText.innerHTML = `📋 <b>Đã COPY ảnh Phiếu PKL</b> & mở App Zalo PC ➔ Bạn chỉ cần chọn khung chat rồi bấm <b>Ctrl + V</b> để gửi ngay!`;
-        }
-        showToast("📋 Đã Copy Phiếu PKL & mở Zalo PC! Hãy bấm Ctrl + V vào khung chat Zalo.", "success");
-      } else {
-        downloadPklPdf();
-        if (statusText) {
-          statusText.style.color = "#1d4ed8";
-          statusText.innerHTML = `📥 <b>Đã tải file PDF</b> & mở App Zalo PC ➔ Bạn có thể kéo file PDF vừa tải thả vào khung chat Zalo!`;
-        }
-        showToast("📥 Đã tải PDF & mở Zalo PC! Hãy kéo file vào khung chat Zalo.", "success");
-      }
+      showToast(`📥 Đã xuất ${fileName} & mở App Zalo PC!`, "success");
     }
 
     async function sharePklPdf() {
       try {
-        // Trên Máy tính (Windows/Mac): navigator.share của Windows chỉ hiển thị app từ Microsoft Store (không nhận Zalo cài bằng file .exe).
-        // Vì vậy trên Desktop sẽ tự động Copy ảnh Phiếu PKL sắc nét vào Clipboard + gọi zalo:// để bật thẳng cửa sổ Zalo PC!
+        // Trên Máy tính (Windows/Mac): Bảng Share đen của Windows chỉ nhận App từ Microsoft Store (không nhận Zalo cài bằng file .exe).
+        // Vì vậy trên Desktop sẽ tự động Xuất File PDF của Booking đó + gọi zalo:// để bật thẳng cửa sổ Zalo PC!
         if (!isMobileOrTabletDevice()) {
-          await copyPklImageAndOpenZaloDesktop();
+          await exportPklPdfAndOpenZaloDesktop();
           return;
         }
 
@@ -6539,7 +6522,7 @@
           });
           showToast("Đã mở bảng chia sẻ PDF!", "success");
         } else {
-          await copyPklImageAndOpenZaloDesktop();
+          await exportPklPdfAndOpenZaloDesktop();
         }
       } catch (err) {
         if (err && err.name !== "AbortError") {
