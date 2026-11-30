@@ -443,7 +443,8 @@
       z-index: 300;
       padding: 16px;
     }
-    .modal-backdrop.show { display: flex; }
+    .modal-backdrop.show,
+    .modal-backdrop.open { display: flex; }
     .modal {
       background: #fff;
       border-radius: 12px;
@@ -2401,6 +2402,7 @@
       return '';
     }
 
+    let liveFilteredRows = [];
     function renderLivePricingTable() {
       const flow = document.getElementById('calcFlowFilter').value;
       const carrierFilter = document.getElementById('calcCarrierFilter')?.value || '';
@@ -2442,6 +2444,8 @@
         }
         rows.push({ item, wh, route, isException, is40, vsRate, vendorRate, carrierKey });
       });
+
+      liveFilteredRows = rows;
 
       document.getElementById('calcSummaryText').textContent =
         `Đã đối chiếu ${rows.length} chuyến | Tự động nhận diện giá cước: ${matchedCnt}/${rows.length} chuyến | Tổng cước chuẩn Vietsun: ${fmtMoney(totalVsMoney)} đ`;
@@ -3201,12 +3205,16 @@
     }
 
     function closeKtBookingDetailModal() {
-      document.getElementById('ktBookingDetailModal')?.classList.remove('open');
+      const m = document.getElementById('ktBookingDetailModal');
+      if (m) {
+        m.classList.remove('show', 'open');
+      }
     }
 
     // Hỗ trợ bấm từ cả Tab 3 (Tra cứu Live TMS)
     function openKtBookingDetailFromLive(idx) {
-      const it = liveShipments[idx];
+      const r = liveFilteredRows[idx];
+      const it = r ? r.item : liveShipments[idx];
       if (!it) return;
       openKtBookingDetailByItem(it);
     }
@@ -3603,7 +3611,7 @@
         </div>
       `;
 
-      modal.classList.add('open');
+      modal.classList.add('show', 'open');
 
       // Nếu bộ nhớ hiện tại đang lọc khoảng ngày ngắn (chưa đủ 5 cont cùng kho), tự động hỏi thêm kho lưu trữ 6 tháng trong MySQL Server
       if (localRecent.length < 5) {
