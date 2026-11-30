@@ -1729,53 +1729,6 @@ try {
         }
     }
 
-    // FAST-PATH LƯU & PHỤC VỤ FILE PDF PKL TẠM ĐỂ CHIA SẺ TRỰC TIẾP QUA ZALO SHARE (KHÔNG CẦN TẢI FILE VỀ MÁY)
-    if ($route === 'pkl/upload') {
-        $rawFileName = trim((string)($jsonBody['fileName'] ?? 'PackingList.pdf'));
-        $safeBase = preg_replace('/[^A-Za-z0-9_\-\.]/', '_', $rawFileName);
-        if (!preg_match('/\.pdf$/i', $safeBase)) $safeBase .= '.pdf';
-        $b64 = (string)($jsonBody['pdfBase64'] ?? '');
-        if (strpos($b64, 'base64,') !== false) {
-            $b64 = substr($b64, strpos($b64, 'base64,') + 7);
-        }
-        $bin = base64_decode($b64, true);
-        if (!$bin || strlen($bin) < 20) {
-            http_response_code(400);
-            echo json_encode(['ok' => false, 'error' => 'Dữ liệu PDF không hợp lệ']);
-            exit;
-        }
-        $pklDir = sys_get_temp_dir() . '/vietsun_pkl_tmp';
-        if (!is_dir($pklDir)) @mkdir($pklDir, 0777, true);
-        foreach (glob($pklDir . '/*.pdf') as $oldF) {
-            if (filemtime($oldF) < time() - 7 * 86400) @unlink($oldF);
-        }
-        $uniqueName = pathinfo($safeBase, PATHINFO_FILENAME) . '_' . substr(md5($bin), 0, 6) . '.pdf';
-        file_put_contents($pklDir . '/' . $uniqueName, $bin);
-        $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-        $host = $_SERVER['HTTP_HOST'] ?? 'vietsun.site';
-        $fileUrl = $scheme . '://' . $host . '/api/index.php?route=pkl/file&name=' . urlencode($uniqueName);
-        echo json_encode(['ok' => true, 'fileName' => $uniqueName, 'url' => $fileUrl]);
-        exit;
-    }
-
-    if ($route === 'pkl/file') {
-        $name = basename((string)($_GET['name'] ?? ''));
-        $name = preg_replace('/[^A-Za-z0-9_\-\.]/', '', $name);
-        $path = sys_get_temp_dir() . '/vietsun_pkl_tmp/' . $name;
-        if (!$name || !file_exists($path)) {
-            http_response_code(404);
-            header('Content-Type: text/plain; charset=utf-8');
-            echo 'File PDF PKL không tồn tại hoặc đã hết hạn.';
-            exit;
-        }
-        header('Content-Type: application/pdf');
-        header('Content-Disposition: inline; filename="' . $name . '"');
-        header('Content-Length: ' . filesize($path));
-        header('Cache-Control: public, max-age=86400');
-        readfile($path);
-        exit;
-    }
-
     $pdo = get_db();
     $schemaFlag = sys_get_temp_dir() . '/vietsun_schema_v13.flag';
     if (!file_exists($schemaFlag)) {

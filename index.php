@@ -6494,11 +6494,6 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
       const statusText = document.getElementById("pklStatusText");
 
       try {
-        if (statusText) {
-          statusText.style.color = "#0369a1";
-          statusText.textContent = "⏳ Đang tạo link PDF để chia sẻ sang Zalo...";
-        }
-
         const blob = buildPklPdfBlob();
         const pdfBase64 = await new Promise((resolve, reject) => {
           const reader = new FileReader();
@@ -6507,57 +6502,29 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
           reader.readAsDataURL(blob);
         });
 
-        const resp = await fetch("/api/index.php?route=pkl/upload", {
+        const resp = await fetch("http://127.0.0.1:39393/copy-pkl", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ fileName, pdfBase64 })
         });
         const data = await resp.json();
-        if (!resp.ok || !data || !data.ok || !data.url) {
-          throw new Error((data && data.error) || "Không thể tạo link PDF");
-        }
-
-        const pdfUrl = data.url;
-
-        // Copy sẵn link PDF vào Clipboard dự phòng
-        try {
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            await navigator.clipboard.writeText(pdfUrl);
-          }
-        } catch (_) {}
-
-        // Mở cửa sổ Zalo Share chuẩn cho Desktop (chọn danh bạ người nhận & bấm Gửi ngay, không tải file về máy)
-        const payloadJson = JSON.stringify({ url: pdfUrl });
-        const base64Data = btoa(unescape(encodeURIComponent(payloadJson)));
-        const shareUrl = `https://button-share.zalo.me/share_external?d=${encodeURIComponent(base64Data)}`;
-
-        const w = 620, h = 640;
-        const left = Math.max(0, Math.round((screen.width - w) / 2));
-        const top = Math.max(0, Math.round((screen.height - h) / 2));
-        const popup = window.open(shareUrl, "ZaloSharePKL", `width=${w},height=${h},left=${left},top=${top},resizable=yes,scrollbars=yes`);
-
-        if (!popup) {
-          // Nếu trình duyệt chặn popup thì gọi zalo:// + giữ link ở clipboard
-          launchZaloDesktopApp();
+        if (resp.ok && data && data.ok) {
           if (statusText) {
-            statusText.style.color = "#b45309";
-            statusText.innerHTML = `⚠️ Trình duyệt chặn popup. Link PDF đã copy vào Clipboard, bạn chỉ cần bấm <b>Ctrl + V</b> vào Zalo để gửi (<a href="${escapeAttr(shareUrl)}" target="_blank" style="color:#1d4ed8;text-decoration:underline;">Hoặc bấm mở Zalo Share</a>)!`;
+            statusText.style.color = "#15803d";
+            statusText.innerHTML = `✅ <b>Đã copy File PDF (${escapeAttr(fileName)})</b> vào Clipboard & mở Zalo PC ➔ Chọn người nhận rồi bấm <b>Ctrl + V</b> để gửi!`;
           }
-          showToast("Đã copy link PDF & mở Zalo! (Bật cho phép Popup để chọn danh bạ trực tiếp)", "info");
+          showToast(`✅ Đã copy File PDF ${fileName} vào Clipboard! Bấm Ctrl + V trong Zalo để gửi.`, "success");
           return;
         }
-
-        if (statusText) {
-          statusText.style.color = "#15803d";
-          statusText.innerHTML = `✅ Đã mở cửa sổ <b>Zalo Share</b> cho file <b>${escapeAttr(fileName)}</b> ➔ Chọn người nhận và bấm <b>Gửi</b>!`;
-        }
-        showToast("Đã mở cửa sổ Zalo Share! Chọn người nhận và bấm Gửi.", "success");
-      } catch (err) {
-        console.error("Zalo Desktop Share error:", err);
-        downloadPklPdf();
-        launchZaloDesktopApp();
-        showToast("Lỗi tạo link chia sẻ, đã tải PDF & mở Zalo PC!", "warning");
+      } catch (_) {
+        // Máy tính chưa cài/chạy helper nền 127.0.0.1:39393
       }
+
+      if (statusText) {
+        statusText.style.color = "#b45309";
+        statusText.innerHTML = `⚠️ Máy tính chưa chạy công cụ copy File PDF vào Zalo PC. <a href="/tools/Cai_Dat_Gui_Zalo_PKL.bat" download="Cai_Dat_Gui_Zalo_PKL.bat" style="display:inline-block;background:#2563eb;color:#fff;padding:3px 9px;border-radius:6px;font-weight:700;text-decoration:none;margin-left:4px;">📥 Tải & Chạy Cài Đặt (1 lần)</a>`;
+      }
+      showToast("Hãy tải & chạy file Cai_Dat_Gui_Zalo_PKL.bat (1 lần duy nhất) để gửi File PDF thẳng vào Zalo PC!", "warning");
     }
 
     async function sharePklPdf() {
