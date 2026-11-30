@@ -2501,8 +2501,13 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
                 type="text"
                 class="form-control"
                 id="inp_khoNhanHangPo"
-                onchange="onFieldChanged('khoNhanHangPo')"
+                autocomplete="off"
+                placeholder="Chọn hoặc gõ tên kho..."
+                onfocus="showWarehouseSuggestions()"
+                oninput="showWarehouseSuggestions()"
+                onblur="onWarehouseBlur()"
               />
+              <div class="ac-dropdown" id="ac_khoNhanHangPo"></div>
             </div>
 
             <div class="form-group">
@@ -5303,6 +5308,189 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
         const val = (inpDv.value || "").toUpperCase().trim();
         if (val !== (currentEditingPo.donViVcPo || "").toUpperCase().trim()) {
           onFieldChanged("donViVcPo");
+        }
+      }, 220);
+    }
+
+    let cachedWarehouseSuggestions = [];
+
+    function showWarehouseSuggestions() {
+      hideAllAutocomplete();
+      const inp = document.getElementById("inp_khoNhanHangPo");
+      const dropdown = document.getElementById("ac_khoNhanHangPo");
+      if (!inp || !dropdown || !currentEditingPo) return;
+
+      const rawQ = (inp.value || "").trim();
+      const isInitialUnchanged = rawQ === (currentEditingPo.khoNhanHangPo || "").trim();
+      const filterQ = isInitialUnchanged ? "" : rawQ;
+      const qLower = filterQ.toLowerCase();
+      const qClean = toCleanUpperCode(filterQ);
+
+      const curCust = (currentEditingPo.tenKhachPo || "").trim();
+      const curCustClean = toCleanUpperCode(curCust);
+      const curXn = currentEditingPo.xuatNhapPo || "N";
+
+      // Gom thống kê kho từ toàn bộ danh sách chuyến (ưu tiên kho mà công ty/khách hàng này thường xuyên trả/đóng hàng)
+      const khoStats = new Map(); // cleanKhoKey -> { name, custCount, totalCount, diaChi, tinh, latestId }
+
+      allShipments.forEach(item => {
+        const kName = (item.khoNhanHangPo || "").trim();
+        if (!kName || /^[\.\-\s,]+$/.test(kName)) return;
+        const kClean = toCleanUpperCode(kName);
+        if (!kClean) return;
+
+        const itemCustClean = toCleanUpperCode(item.tenKhachPo || "");
+        const isSameCustomer = !!(curCustClean && itemCustClean && (itemCustClean === curCustClean || itemCustClean.includes(curCustClean) || curCustClean.includes(itemCustClean)));
+        const isSameXn = item.xuatNhapPo === curXn;
+
+        let entry = khoStats.get(kClean);
+        if (!entry) {
+          entry = {
+            name: kName,
+            custCount: 0,
+            sameXnCount: 0,
+            totalCount: 0,
+            diaChi: "",
+            tinh: "",
+            latestId: 0
+          };
+          khoStats.set(kClean, entry);
+        }
+
+        entry.totalCount++;
+        if (isSameXn) entry.sameXnCount++;
+        if (isSameCustomer) {
+          entry.custCount++;
+          // Ưu tiên giữ cách viết tên kho chuẩn của chính khách hàng này
+          entry.name = kName;
+        }
+
+        const numId = Number(item.idPo) || 0;
+        const dChi = (item.diaChiNhanPo || "").trim();
+        const tVal = (item.tinhNhanPo || "").trim();
+        // Lấy Địa chỉ & Tỉnh mới nhất gắn với kho này (ưu tiên lô của chính khách hàng này)
+        if ((dChi && dChi !== ".") || (tVal && tVal !== "." && tVal !== "THONG BAO SAU")) {
+          const score = (isSameCustomer ? 100000000 : 0) + numId;
+          if (score >= entry.latestId) {
+            entry.latestId = score;
+            if (dChi && dChi !== ".") entry.diaChi = dChi;
+            if (tVal && tVal !== "." && tVal !== "THONG BAO SAU") entry.tinh = tVal;
+          }
+        }
+      });
+
+      let list = Array.from(khoStats.values());
+
+      if (filterQ) {
+        list = list.filter(x => {
+          const nameLower = x.name.toLowerCase();
+          const nameClean = toCleanUpperCode(x.name);
+          const dcLower = (x.diaChi || "").toLowerCase();
+          const dcClean = toCleanUpperCode(x.diaChi || "");
+          return (
+            nameLower.includes(qLower) ||
+            (qClean && nameClean.includes(qClean)) ||
+            dcLower.includes(qLower) ||
+            (qClean && dcClean.includes(qClean))
+          );
+        });
+      } else {
+        // Khi mới bấm vào ô (chưa gõ): Nếu khách hàng này đã có danh sách kho quen thuộc thì ưu tiên hiển thị các kho của khách hàng đó lên trước
+        const hasCustWarehouses = list.some(x => x.custCount > 0);
+        if (hasCustWarehouses) {
+          list = list.filter(x => x.custCount > 0 || x.sameXnCount > 1);
+        }
+      }
+
+      list.sort((a, b) => {
+        const aIsCust = a.custCount > 0 ? 1 : 0;
+        const bIsCust = b.custCount > 0 ? 1 : 0;
+        if (aIsCust !== bIsCust) return bIsCust - aIsCust;
+        if (a.custCount !== b.custCount) return b.custCount - a.custCount;
+        if (filterQ) {
+          const aStarts = a.name.toLowerCase().startsWith(qLower) || (qClean && toCleanUpperCode(a.name).startsWith(qClean)) ? 1 : 0;
+          const bStarts = b.name.toLowerCase().startsWith(qLower) || (qClean && toCleanUpperCode(b.name).startsWith(qClean)) ? 1 : 0;
+          if (aStarts !== bStarts) return bStarts - aStarts;
+        }
+        if (a.sameXnCount !== b.sameXnCount) return b.sameXnCount - a.sameXnCount;
+        return b.totalCount - a.totalCount;
+      });
+
+      cachedWarehouseSuggestions = list.slice(0, 35);
+      if (cachedWarehouseSuggestions.length === 0) {
+        dropdown.classList.remove("open");
+        return;
+      }
+
+      const custShort = curCust ? (curCust.length > 28 ? curCust.slice(0, 28) + "…" : curCust) : "Khách hàng";
+      dropdown.innerHTML = `
+        <div class="ac-header">
+          <span>🏭 Gợi ý Kho thường trả (${escapeAttr(custShort)})</span>
+          <span onclick="hideAllAutocomplete()" style="cursor:pointer;color:#2563eb;">Đóng ✕</span>
+        </div>
+        ${cachedWarehouseSuggestions.map((item, idx) => {
+          const isCustMatch = item.custCount > 0;
+          const badgeText = isCustMatch
+            ? `★ ${item.custCount} chuyến KH này`
+            : `${item.totalCount} chuyến`;
+          const locPreview = [item.tinh, item.diaChi].filter(Boolean).join(" • ");
+          return `
+            <div class="ac-item ${isCustMatch ? 'same-vendor' : ''}" style="flex-direction:column;align-items:stretch;gap:3px;padding:8px 12px;" onmousedown="event.preventDefault(); selectWarehouseSuggestion(${idx})">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <span style="font-size:13.5px;font-weight:700;color:#0f172a;">🏭 ${escapeAttr(item.name)}</span>
+                <span class="ac-sub ${isCustMatch ? 'match-vendor' : ''}" style="max-width:none;">${badgeText}</span>
+              </div>
+              ${locPreview ? `<div style="font-size:11px;font-weight:500;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">📍 ${escapeAttr(locPreview)}</div>` : ''}
+            </div>
+          `;
+        }).join("")}
+      `;
+      dropdown.classList.add("open");
+    }
+
+    function selectWarehouseSuggestion(idx) {
+      const item = cachedWarehouseSuggestions[idx];
+      if (!item || !currentEditingPo) return;
+      isSelectingSuggestion = true;
+
+      const inpKho = document.getElementById("inp_khoNhanHangPo");
+      const inpTinh = document.getElementById("inp_tinhNhanPo");
+      const inpDiaChi = document.getElementById("inp_diaChiNhanPo");
+
+      if (inpKho) {
+        inpKho.value = item.name;
+      }
+      hideAllAutocomplete();
+
+      if (currentEditingPo.xuatNhapPo !== "X") {
+        document.getElementById("modalCustomerName").textContent = `🏭 Kho: ${item.name}`;
+      }
+      onFieldChanged("khoNhanHangPo");
+
+      // Nếu kho quen thuộc có kèm Tỉnh / Địa chỉ chuẩn và khác hiện tại thì tự động điền & đồng bộ luôn
+      if (item.tinh && inpTinh && inpTinh.value.trim().toUpperCase() !== item.tinh.toUpperCase()) {
+        inpTinh.value = item.tinh;
+        onFieldChanged("tinhNhanPo");
+      }
+      if (item.diaChi && inpDiaChi && inpDiaChi.value.trim() !== item.diaChi) {
+        inpDiaChi.value = item.diaChi;
+        onFieldChanged("diaChiNhanPo");
+      }
+
+      setTimeout(() => { isSelectingSuggestion = false; }, 300);
+    }
+
+    function onWarehouseBlur() {
+      setTimeout(() => {
+        if (isSelectingSuggestion || !currentEditingPo) return;
+        const inpKho = document.getElementById("inp_khoNhanHangPo");
+        if (!inpKho) return;
+        const val = (inpKho.value || "").trim();
+        if (val !== (currentEditingPo.khoNhanHangPo || "").trim()) {
+          if (currentEditingPo.xuatNhapPo !== "X" && val) {
+            document.getElementById("modalCustomerName").textContent = `🏭 Kho: ${val}`;
+          }
+          onFieldChanged("khoNhanHangPo");
         }
       }, 220);
     }
