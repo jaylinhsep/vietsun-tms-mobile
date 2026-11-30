@@ -2587,9 +2587,9 @@
           <canvas id="pklCanvas" style="width:100%;height:auto;display:block;background:#fff;"></canvas>
         </div>
       </div>
-      <div class="sheet-footer" style="flex-wrap:wrap;">
-        <button type="button" class="btn-secondary-lg" style="background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;" onclick="sharePklPdf()" title="Trên Mobile: Chia sẻ file PDF vào App Zalo • Trên Máy tính: Tự động xuất/tải file PDF của Booking & mở thẳng App Zalo PC">
-          📤 Gửi Zalo (File PDF)
+      <div class="sheet-footer">
+        <button type="button" class="btn-secondary-lg" style="background:#f3e8ff;color:#6b21a8;border-color:#d8b4fe;" onclick="sharePklPdf()">
+          📤 Gửi Zalo / Chia sẻ
         </button>
         <button type="button" class="btn-secondary-lg" style="background:#ecfdf5;color:#047857;border-color:#a7f3d0;" onclick="downloadPklPdf()">
           📥 Tải PDF
@@ -6457,78 +6457,8 @@
       return `PKL_${plate}_${cont}.pdf`;
     }
 
-    function isMobileOrTabletDevice() {
-      const ua = navigator.userAgent || "";
-      if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return true;
-      // iPadOS 13+ desktop mode detection
-      if (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) return true;
-      return false;
-    }
-
-    function launchZaloDesktopApp() {
-      try {
-        let frame = document.getElementById("zaloProtocolFrame");
-        if (!frame) {
-          frame = document.createElement("iframe");
-          frame.id = "zaloProtocolFrame";
-          frame.style.display = "none";
-          document.body.appendChild(frame);
-        }
-        frame.src = "zalo://";
-      } catch (_) {
-        try {
-          window.location.href = "zalo://";
-        } catch (__) {}
-      }
-    }
-
-    async function exportPklPdfAndOpenZaloDesktop() {
-      const fileName = getPklFileName();
-      const statusText = document.getElementById("pklStatusText");
-
-      try {
-        const blob = buildPklPdfBlob();
-        const pdfBase64 = await new Promise((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result || ""));
-          reader.onerror = reject;
-          reader.readAsDataURL(blob);
-        });
-
-        const resp = await fetch("http://127.0.0.1:39393/copy-pkl", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ fileName, pdfBase64 })
-        });
-        const data = await resp.json();
-        if (resp.ok && data && data.ok) {
-          if (statusText) {
-            statusText.style.color = "#15803d";
-            statusText.innerHTML = `✅ <b>Đã copy File PDF (${escapeAttr(fileName)})</b> vào Clipboard & mở Zalo PC ➔ Chọn người nhận rồi bấm <b>Ctrl + V</b> để gửi!`;
-          }
-          showToast(`✅ Đã copy File PDF ${fileName} vào Clipboard! Bấm Ctrl + V trong Zalo để gửi.`, "success");
-          return;
-        }
-      } catch (_) {
-        // Máy tính chưa cài/chạy helper nền 127.0.0.1:39393
-      }
-
-      if (statusText) {
-        statusText.style.color = "#b45309";
-        statusText.innerHTML = `⚠️ Máy tính chưa chạy công cụ copy File PDF vào Zalo PC. <a href="/tools/Cai_Dat_Gui_Zalo_PKL.bat" download="Cai_Dat_Gui_Zalo_PKL.bat" style="display:inline-block;background:#2563eb;color:#fff;padding:3px 9px;border-radius:6px;font-weight:700;text-decoration:none;margin-left:4px;">📥 Tải & Chạy Cài Đặt (1 lần)</a>`;
-      }
-      showToast("Hãy tải & chạy file Cai_Dat_Gui_Zalo_PKL.bat (1 lần duy nhất) để gửi File PDF thẳng vào Zalo PC!", "warning");
-    }
-
     async function sharePklPdf() {
       try {
-        // Trên Máy tính (Windows/Mac): Bảng Share đen của Windows chỉ nhận App từ Microsoft Store (không nhận Zalo cài bằng file .exe).
-        // Vì vậy trên Desktop sẽ tự động Xuất File PDF của Booking đó + gọi zalo:// để bật thẳng cửa sổ Zalo PC!
-        if (!isMobileOrTabletDevice()) {
-          await exportPklPdfAndOpenZaloDesktop();
-          return;
-        }
-
         const blob = buildPklPdfBlob();
         const fileName = getPklFileName();
         const file = new File([blob], fileName, { type: "application/pdf" });
@@ -6541,7 +6471,7 @@
           });
           showToast("Đã mở bảng chia sẻ PDF!", "success");
         } else {
-          await exportPklPdfAndOpenZaloDesktop();
+          downloadPklPdf();
         }
       } catch (err) {
         if (err && err.name !== "AbortError") {
