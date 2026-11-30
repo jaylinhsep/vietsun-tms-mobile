@@ -6493,19 +6493,71 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
       const fileName = getPklFileName();
       const statusText = document.getElementById("pklStatusText");
 
-      // 1. Luôn xuất & tải file PDF của Booking đó về máy (PKL_SOXE_SOCONT.pdf)
-      downloadPklPdf();
+      try {
+        if (statusText) {
+          statusText.style.color = "#0369a1";
+          statusText.textContent = "⏳ Đang tạo link PDF để chia sẻ sang Zalo...";
+        }
 
-      // 2. Sau 250ms tự động gọi giao thức zalo:// để bật cửa sổ App Zalo PC (cài từ file .exe)
-      setTimeout(() => {
+        const blob = buildPklPdfBlob();
+        const pdfBase64 = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ""));
+          reader.onerror = reject;
+          reader.readAsDataURL(blob);
+        });
+
+        const resp = await fetch("/api/index.php?route=pkl/upload", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ fileName, pdfBase64 })
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data || !data.ok || !data.url) {
+          throw new Error((data && data.error) || "Không thể tạo link PDF");
+        }
+
+        const pdfUrl = data.url;
+
+        // Copy sẵn link PDF vào Clipboard dự phòng
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(pdfUrl);
+          }
+        } catch (_) {}
+
+        // Mở cửa sổ Zalo Share chuẩn cho Desktop (chọn danh bạ người nhận & bấm Gửi ngay, không tải file về máy)
+        const payloadJson = JSON.stringify({ url: pdfUrl });
+        const base64Data = btoa(unescape(encodeURIComponent(payloadJson)));
+        const shareUrl = `https://button-share.zalo.me/share_external?d=${encodeURIComponent(base64Data)}`;
+
+        const w = 620, h = 640;
+        const left = Math.max(0, Math.round((screen.width - w) / 2));
+        const top = Math.max(0, Math.round((screen.height - h) / 2));
+        const popup = window.open(shareUrl, "ZaloSharePKL", `width=${w},height=${h},left=${left},top=${top},resizable=yes,scrollbars=yes`);
+
+        if (!popup) {
+          // Nếu trình duyệt chặn popup thì gọi zalo:// + giữ link ở clipboard
+          launchZaloDesktopApp();
+          if (statusText) {
+            statusText.style.color = "#b45309";
+            statusText.innerHTML = `⚠️ Trình duyệt chặn popup. Link PDF đã copy vào Clipboard, bạn chỉ cần bấm <b>Ctrl + V</b> vào Zalo để gửi (<a href="${escapeAttr(shareUrl)}" target="_blank" style="color:#1d4ed8;text-decoration:underline;">Hoặc bấm mở Zalo Share</a>)!`;
+          }
+          showToast("Đã copy link PDF & mở Zalo! (Bật cho phép Popup để chọn danh bạ trực tiếp)", "info");
+          return;
+        }
+
+        if (statusText) {
+          statusText.style.color = "#15803d";
+          statusText.innerHTML = `✅ Đã mở cửa sổ <b>Zalo Share</b> cho file <b>${escapeAttr(fileName)}</b> ➔ Chọn người nhận và bấm <b>Gửi</b>!`;
+        }
+        showToast("Đã mở cửa sổ Zalo Share! Chọn người nhận và bấm Gửi.", "success");
+      } catch (err) {
+        console.error("Zalo Desktop Share error:", err);
+        downloadPklPdf();
         launchZaloDesktopApp();
-      }, 250);
-
-      if (statusText) {
-        statusText.style.color = "#1d4ed8";
-        statusText.innerHTML = `📥 <b>Đã xuất file PDF (${escapeAttr(fileName)})</b> & mở App Zalo PC ➔ Bạn kéo file PDF vừa tải ở góc trình duyệt thả vào khung chat Zalo!`;
+        showToast("Lỗi tạo link chia sẻ, đã tải PDF & mở Zalo PC!", "warning");
       }
-      showToast(`📥 Đã xuất ${fileName} & mở App Zalo PC!`, "success");
     }
 
     async function sharePklPdf() {
