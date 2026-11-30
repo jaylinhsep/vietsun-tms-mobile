@@ -563,9 +563,9 @@
       background: #e0f2fe !important;
     }
     .kt-detail-modal {
-      max-width: 1180px;
-      width: 96%;
-      max-height: 93vh;
+      max-width: 1480px;
+      width: 98%;
+      max-height: 94vh;
     }
     .kt-detail-grid {
       display: grid;
@@ -3288,40 +3288,88 @@
 
     function renderRecentComparisonRowsHtml(recentItems) {
       if (!recentItems || !recentItems.length) {
-        return `<tr><td colspan="18" style="text-align:center; padding:18px; color:#64748b;">Chưa tìm thấy booking gần nhất nào khác của cùng kho này trong kho lưu trữ.</td></tr>`;
+        return `<tr><td colspan="33" style="text-align:center; padding:18px; color:#64748b;">Chưa tìm thấy booking gần nhất nào khác của cùng kho này trong kho lưu trữ.</td></tr>`;
       }
-      return recentItems.map(cand => {
-        const cr = computeKeToanRow(cand);
-        const cIt = cr.item;
-        const c20 = cr.is40 ? '' : '1';
-        const c40 = cr.is40 ? '1' : '';
-        const kh = cIt._tyLeKetHop || cIt.hinhThucKHopPo || '';
-        const debitVal = cr.tmsDebitKhRate > 0 ? cr.tmsDebitKhRate : (cr.tmsVendorRate > 0 ? cr.tmsVendorRate : cr.stdRateForCarrier);
-        const neoXe = Number(cIt.neoXeDuongCamPo || cr.chiPhiNeoXe || cr.tongCpKhac || 0);
-        const psKhac = Number(cIt.cpduongcam || 0) + Number(cIt.cpkhacpo || 0);
-        const safeJson = encodeURIComponent(JSON.stringify(cIt));
+      return recentItems.map((cand, idx) => {
+        const r = computeKeToanRow(cand);
+        const it = r.item;
+        const stt = idx + 1;
+        const dStr = it._tripDateIso || it.ngayTraHang || it.timeThucHien || '-';
+        const isXuat = it.xuatNhapPo === 'X';
+        const xnBadge = isXuat
+          ? `<span class="status-tag" style="background:#ffedd5; color:#c2410c;">📤 Xuất ${r.is40 ? "40'" : "20'"}</span>`
+          : `<span class="status-tag" style="background:#dcfce7; color:#15803d;">📥 Nhập ${r.is40 ? "40'" : "20'"}</span>`;
+
+        let whRouteHtml = `<span class="status-tag status-unmatched">⚠️ Chưa gán tuyến</span>`;
+        if (r.isException) {
+          whRouteHtml = `<div>${r.wh ? `<span class="wh-badge">${r.wh.wh_code}</span> ` : ''}<span class="code-badge" style="background:#f3e8ff; color:#6d28d9; border-color:#d8b4fe;">NGOAI-LE</span></div><div style="font-size:11px; color:#7c3aed; font-weight:700; margin-top:2px;">🟣 Kho Ngoại Lệ</div>`;
+        } else if (r.route) {
+          whRouteHtml = `<div>${r.wh ? `<span class="wh-badge">${r.wh.wh_code}</span> ` : ''}<span class="code-badge">${r.route.route_code}</span></div><div style="font-size:11px; color:#15803d; font-weight:600; margin-top:2px;">${r.route.dia_diem} (${r.route.tinh})</div>`;
+        } else if (r.wh) {
+          whRouteHtml = `<div><span class="wh-badge">${r.wh.wh_code}</span> <span class="status-tag status-unmatched">Chưa có tuyến</span></div>`;
+        }
+
+        const khStr = it._tyLeKetHop || it.hinhThucKHopPo || '';
+        const diffHtml = (r.tmsEffectiveRate > 0 && r.stdRateForCarrier > 0 && Math.abs(r.rateDiff) > 1000)
+          ? `<div style="font-size:10.5px; font-weight:700; color:${r.rateDiff > 0 ? '#dc2626' : '#0284c7'};">(${r.rateDiff > 0 ? '+' : ''}${fmtMoney(r.rateDiff)})</div>`
+          : '';
+        const safeJson = encodeURIComponent(JSON.stringify(it));
 
         return `
-          <tr style="cursor:pointer;" onclick="openKtBookingDetailByItem(JSON.parse(decodeURIComponent('${safeJson}')))" title="Bấm để chuyển sang xem chi tiết Cont #${cIt.idPo}">
-            <td style="font-weight:800; color:#0f172a; text-align:center;">${cIt.idPo || '-'}</td>
-            <td style="text-align:center; white-space:nowrap;">${fmtVnDate(cIt._tripDateIso || cIt.ngayTraHang)}</td>
-            <td style="text-align:center; font-weight:700;">${cIt.chuHangPo || '-'}</td>
-            <td style="text-align:center; font-weight:700;">${c20}</td>
-            <td style="text-align:center; font-weight:700;">${c40}</td>
-            <td style="font-weight:700; font-family:monospace; color:#0f172a;">${cIt.soContPo || '-'}</td>
-            <td style="text-align:center;">${cIt.soSealPo || '-'}</td>
-            <td style="text-align:center;">${cIt.noiLayContPo || '-'}</td>
-            <td style="text-align:center;">${cIt.noiHaContPo || '-'}</td>
-            <td style="font-size:11.5px; color:#334155; max-width:140px;">${cIt.ghiChuKeToanPo || cIt.ghiChuPo || ''}</td>
-            <td style="text-align:center; font-weight:800; color:#b45309;">${kh}</td>
-            <td style="text-align:center; font-weight:700; color:#0f3a6d;">${cIt.donViVcPo || '-'}</td>
-            <td style="text-align:right;">${fmtCellMoney(cr.veCauDuong, true)}</td>
-            <td style="text-align:right; font-weight:800; color:#0f172a;">${fmtCellMoney(debitVal, true)}</td>
-            <td style="text-align:right;">${fmtCellMoney(cr.chiHoNangCont, true)}</td>
-            <td style="text-align:right;">${fmtCellMoney(cr.chiHoHaCont, true)}</td>
-            <td style="text-align:right;">${fmtCellMoney(psKhac, true)}</td>
-            <td style="text-align:right; color:${neoXe > 0 ? '#dc2626' : '#0f172a'};">${fmtCellMoney(neoXe, true)}</td>
-            <td style="text-align:right; font-weight:700; color:${cr.bocXep > 0 ? '#15803d' : '#0f172a'};">${fmtCellMoney(cr.bocXep, true)}</td>
+          <tr class="kt-clickable-row" onclick="openKtBookingDetailByItem(JSON.parse(decodeURIComponent('${safeJson}')))" title="Bấm để chuyển sang xem chi tiết Cont #${it.idPo}">
+            <td style="text-align:center; color:#64748b; font-weight:600;">${stt}</td>
+            <td style="font-weight:700; white-space:nowrap;">${dStr}</td>
+            <td>
+              <div style="font-family:monospace; font-weight:800; color:#334155; font-size:11.5px;">#${it.idPo || ''}${it.chuHangPo ? ' • ' + it.chuHangPo : ''}</div>
+              <div style="margin-top:2px;">${xnBadge}</div>
+            </td>
+            <td>
+              <div style="font-weight:800; color:#0f172a; font-family:monospace; font-size:13px;">${it.soContPo || '--'}</div>
+              ${it.soSealPo ? `<div style="font-size:11px; color:#475569;">Seal: <strong>${it.soSealPo}</strong></div>` : ''}
+            </td>
+            <td style="font-weight:600; color:#0f172a;">${it.tenKhachPo || '-'}</td>
+            <td>
+              <div style="font-weight:700; color:#0f172a;">${it.khoNhanHangPo || '-'}</div>
+              <div style="font-size:11.5px; color:#475569;">${it.diaChiNhanPo || ''} ${it.tinhNhanPo ? `(${it.tinhNhanPo})` : ''}</div>
+            </td>
+            <td>${whRouteHtml}</td>
+            <td>
+              <div style="font-size:12.5px; font-weight:800; color:#1d4ed8;">${it.soXePo || '--'}</div>
+              <div style="font-weight:700; color:#0f3a6d; font-size:11.5px;">${it.donViVcPo || '-'}</div>
+              ${it._driverName ? `<div style="font-size:10.5px; color:#334155;">👨‍✈️ ${it._driverName}</div>` : ''}
+            </td>
+            <td style="text-align:center; font-weight:700; color:#b45309;">${khStr || '-'}</td>
+            <td class="num num-vs">${fmtMoney(r.stdRateForCarrier)}</td>
+
+            <!-- 14 cột Khối Debit / GNKĐ / Handling / Chi hộ -->
+            <td class="num">${fmtMoney(r.bocXep1GnChi)}</td>
+            <td class="num" style="color:${r.bocXep2ChiHo > 0 ? '#dc2626' : '#94a3b8'};">${fmtMoney(r.bocXep2ChiHo)}</td>
+            <td class="num" style="color:#15803d; font-weight:700;">${fmtMoney(r.tmsDebitKhRate)}</td>
+            <td class="num">${fmtMoney(r.donGiaChuaVat)}</td>
+            <td class="num" style="color:${r.tongCpKhac > 0 ? '#dc2626' : '#94a3b8'};">${fmtMoney(r.tongCpKhac)}</td>
+            <td class="num" style="color:${r.veCauDuongDebit > 0 ? '#0f766e' : '#94a3b8'};">${fmtMoney(r.veCauDuongDebit)}</td>
+            <td class="num">${fmtMoney(r.chiPhiGnkdNewThu)}</td>
+            <td class="num">${fmtMoney(r.chiPhiGnkd)}</td>
+            <td class="num">${fmtMoney(r.chiPhiGnkdThucTe)}</td>
+            <td style="text-align:center; font-weight:600; color:${r.nhanVienGnkd !== 'Không' ? '#b91c1c' : '#64748b'};">${r.nhanVienGnkd}</td>
+            <td class="num">${fmtMoney(r.phiHandling)}</td>
+            <td class="num" style="color:${r.canTruViPham > 0 ? '#dc2626' : '#94a3b8'};">${fmtMoney(r.canTruViPham)}</td>
+            <td class="num">${fmtMoney(r.chiHoNangCont)}</td>
+            <td class="num">${fmtMoney(r.chiHoHaCont)}</td>
+
+            <!-- 8 cột Thực trả cho xe & Chênh lệch kết hợp -->
+            <td class="num" style="background:#f0f9ff; color:${r.cpBocXepChiHoXe > 0 ? '#dc2626' : '#94a3b8'};">${fmtMoney(r.cpBocXepChiHoXe)}</td>
+            <td class="num" style="background:#f0f9ff; color:#0369a1; font-weight:800;">
+              <div>${fmtMoney(r.tmsVendorRate)}</div>
+              ${diffHtml}
+            </td>
+            <td class="num" style="background:#f0f9ff;">${fmtMoney(r.doanGia1ChuaVat)}</td>
+            <td class="num" style="background:#f0f9ff; color:${r.chiPhiNeoXe > 0 ? '#dc2626' : '#94a3b8'};">${fmtMoney(r.chiPhiNeoXe)}</td>
+            <td class="num" style="background:#f0f9ff; color:${r.vecauDuongXe > 0 ? '#0369a1' : '#94a3b8'};">${fmtMoney(r.vecauDuongXe)}</td>
+            <td style="background:#f0f9ff; font-size:11.5px; color:#334155;">${r.combinedNote || '-'}</td>
+            <td class="num" style="background:#f0f9ff; color:#b91c1c;">${fmtMoney(r.chenhLechKetHop)}</td>
+            <td class="num" style="background:#faf5ff; color:#6d28d9; font-weight:800;">${fmtMoney(r.soTienTraXe || r.grandTotal)}</td>
+            <td class="num">${fmtMoney(r.donGiaPhuLuc)}</td>
           </tr>
         `;
       }).join('');
@@ -3578,29 +3626,47 @@
             </span>
           </div>
 
-          <div style="overflow-x:auto; border:1px solid #cbd5e1; border-radius:6px;">
-            <table class="kt-ref-table">
+          <div style="overflow-x:auto; border:1px solid #cbd5e1; border-radius:8px;">
+            <table>
               <thead>
                 <tr>
-                  <th>ID</th>
-                  <th>NGÀY ĐÓNG</th>
-                  <th>CHỦ<br/>HÀNG</th>
-                  <th>20</th>
-                  <th>40</th>
-                  <th>SỐ CONT</th>
-                  <th>SỐ SEAL</th>
-                  <th>NƠI LẤY</th>
-                  <th>NƠI HẠ</th>
-                  <th>GHI CHÚ</th>
-                  <th>TỶ LỆ KH</th>
-                  <th>ĐỘI XE</th>
-                  <th style="text-align:right;">PHÍ<br/>CẦU<br/>ĐƯỜNG</th>
-                  <th style="text-align:right;">ĐƠN GIÁ<br/>DEBIT</th>
-                  <th style="text-align:right;">NÂNG</th>
-                  <th style="text-align:right;">HẠ</th>
-                  <th style="text-align:right;">PHÁT<br/>SINH<br/>KHÁC</th>
-                  <th style="text-align:right;">NEO XE</th>
-                  <th style="text-align:right;">BỐC XẾP</th>
+                  <th rowspan="2" style="width:40px; text-align:center;">STT</th>
+                  <th rowspan="2" style="width:82px;">NGÀY</th>
+                  <th rowspan="2" style="width:88px;">ID CONT / LOẠI</th>
+                  <th rowspan="2" style="width:115px;">SỐ CONT / SEAL</th>
+                  <th rowspan="2" style="min-width:140px;">KHÁCH HÀNG</th>
+                  <th rowspan="2" style="min-width:210px;">KHO ĐÓNG - TRẢ & ĐỊA CHỈ</th>
+                  <th rowspan="2" style="min-width:155px;">MÃ KHO & TUYẾN (BẢNG GIÁ)</th>
+                  <th rowspan="2" style="min-width:125px;">SỐ XE / ĐVVT / TÀI XẾ</th>
+                  <th rowspan="2" style="width:72px; text-align:center;">HÌNH THỨC KẾT HỢP</th>
+                  <th rowspan="2" style="width:105px; text-align:right; background:#14532d;">CƯỚC BẢNG GIÁ 2026</th>
+                  <th colspan="14" style="text-align:center; background:#15803d; color:#fff; font-size:11.5px; letter-spacing:0.3px;">CHI PHÍ VẬN CHUYỂN PHÍA NAM (KHỐI DEBIT / GNKĐ / HANDLING / CHI HỘ)</th>
+                  <th colspan="8" style="text-align:center; background:#0369a1; color:#fff; font-size:11.5px; letter-spacing:0.3px;">THỰC TRẢ CHO XE / VENDOR & CHÊNH LỆCH KẾT HỢP</th>
+                  <th rowspan="2" style="width:95px; text-align:right; background:#475569;">GIÁ PHỤ LỤC</th>
+                </tr>
+                <tr class="sub-head">
+                  <th style="background:#166534; text-align:right;">BỐC XẾP GN CHI</th>
+                  <th style="background:#166534; text-align:right; color:#fef08a;">BỐC XẾP XE CHI</th>
+                  <th style="background:#166534; text-align:right; color:#fef08a;">ĐƠN GIÁ DEBIT</th>
+                  <th style="background:#166534; text-align:right;">ĐƠN GIÁ CHƯA VAT</th>
+                  <th style="background:#166534; text-align:right; color:#fef08a;">NEO XE, ĐC, KHÁC</th>
+                  <th style="background:#166534; text-align:right; color:#fef08a;">VÉ CẦU ĐƯỜNG</th>
+                  <th style="background:#166534; text-align:right;">CP GNKD NEW (Thu)</th>
+                  <th style="background:#166534; text-align:right;">CHI PHÍ GNKĐ</th>
+                  <th style="background:#166534; text-align:right;">CP GNKD THỰC TẾ</th>
+                  <th style="background:#166534; text-align:center;">NHÂN VIÊN GNKĐ</th>
+                  <th style="background:#166534; text-align:right;">PHÍ HANDLING</th>
+                  <th style="background:#166534; text-align:right;">CẤN TRỪ VI PHẠM</th>
+                  <th style="background:#166534; text-align:right;">CHI HỘ NÂNG CONT</th>
+                  <th style="background:#166534; text-align:right;">CHI HỘ HẠ CONT</th>
+                  <th style="background:#075985; text-align:right; color:#fde047;">BỐC XẾP XE CHI</th>
+                  <th style="background:#075985; text-align:right; color:#fde047;">ĐƠN GIÁ THỰC TRẢ XE</th>
+                  <th style="background:#075985; text-align:right;">ĐƠN GIÁ CHƯA VAT</th>
+                  <th style="background:#075985; text-align:right; color:#fde047;">CP NEO XE/ĐC, KHÁC</th>
+                  <th style="background:#075985; text-align:right; color:#fde047;">VÉ CẦU ĐƯỜNG</th>
+                  <th style="background:#075985; text-align:left; min-width:130px;">GHI CHÚ KẾ TOÁN</th>
+                  <th style="background:#075985; text-align:right;">CHÊNH LỆCH KẾT HỢP</th>
+                  <th style="background:#075985; text-align:right; color:#fef08a;">SỐ TIỀN TRẢ XE CÓ VAT</th>
                 </tr>
               </thead>
               <tbody id="ktRecentComparisonTbody">
