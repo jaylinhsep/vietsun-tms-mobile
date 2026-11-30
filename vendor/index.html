@@ -3167,9 +3167,7 @@
 
         const bocXep = Number(t._tmsBocXep !== undefined ? t._tmsBocXep : (t._chiHoBocXep || 0));
         const debitRate = Number(t._debitRate || 0);
-        const cuocChuaVat = debitRate > 0 ? Math.round(debitRate / 1.08) : 0;
-        const vat8 = cuocChuaVat > 0 ? +(cuocChuaVat * 0.08).toFixed(2) : 0;
-        const cuocVc = cuocChuaVat > 0 ? +(cuocChuaVat + vat8).toFixed(2) : 0;
+        const cuocVc = debitRate > 0 ? debitRate : 0;
         const cpKhac = Number(t._tmsCpKhac !== undefined ? t._tmsCpKhac : (t._cpKhac || 0));
         const veCauDuong = Number(t._veCauDuong || 0);
         const drvExp = Number(t._driverPhatSinh || 0);
@@ -3195,8 +3193,8 @@
         r.getCell(10).value = soXe;
         r.getCell(11).value = ketHop;
         r.getCell(12).value = bocXep > 0 ? bocXep : null;
-        r.getCell(13).value = cuocChuaVat > 0 ? cuocChuaVat : null;
-        r.getCell(14).value = vat8 > 0 ? vat8 : null;
+        r.getCell(13).value = null;
+        r.getCell(14).value = null;
         r.getCell(15).value = cuocVc > 0 ? cuocVc : null;
         r.getCell(16).value = cpKhac > 0 ? cpKhac : null;
         r.getCell(17).value = veCauDuong > 0 ? veCauDuong : null;
@@ -3231,8 +3229,8 @@
       rTot.getCell(7).value = { formula: `SUM(G${startRow}:G${endRow})` };
       rTot.getCell(8).value = { formula: `SUM(H${startRow}:H${endRow})` };
       rTot.getCell(12).value = { formula: `SUM(L${startRow}:L${endRow})` };
-      rTot.getCell(13).value = { formula: `SUM(M${startRow}:M${endRow})` };
-      rTot.getCell(14).value = { formula: `SUM(N${startRow}:N${endRow})` };
+      rTot.getCell(13).value = null;
+      rTot.getCell(14).value = null;
       rTot.getCell(15).value = { formula: `SUM(O${startRow}:O${endRow})` };
       rTot.getCell(16).value = { formula: `SUM(P${startRow}:P${endRow})` };
       rTot.getCell(17).value = { formula: `SUM(Q${startRow}:Q${endRow})` };
@@ -3376,12 +3374,8 @@
         if (bocXep > 0) sumBocXep += bocXep;
 
         const debitRate = Number(t._debitRate || 0);
-        const cuocChuaVat = debitRate > 0 ? Math.round(debitRate / 1.08) : 0;
-        const vat8 = cuocChuaVat > 0 ? +(cuocChuaVat * 0.08).toFixed(2) : 0;
-        const cuocVc = cuocChuaVat > 0 ? +(cuocChuaVat + vat8).toFixed(2) : 0;
-        if (cuocChuaVat > 0) {
-          sumChuaVat += cuocChuaVat;
-          sumVat += vat8;
+        const cuocVc = debitRate > 0 ? debitRate : 0;
+        if (cuocVc > 0) {
           sumCuocVc += cuocVc;
         }
 
@@ -3417,8 +3411,8 @@
           csvCell(soXe),
           csvCell(ketHop),
           bocXep > 0 ? bocXep : '',
-          cuocChuaVat > 0 ? cuocChuaVat : '',
-          vat8 > 0 ? vat8 : '',
+          '',
+          '',
           cuocVc > 0 ? cuocVc : '',
           cpKhac > 0 ? cpKhac : '',
           veCauDuong > 0 ? veCauDuong : '',
@@ -3438,8 +3432,8 @@
         sum40 > 0 ? sum40 : '',
         '', '', '',
         sumBocXep > 0 ? sumBocXep : '',
-        sumChuaVat > 0 ? sumChuaVat : '',
-        sumVat > 0 ? +sumVat.toFixed(2) : '',
+        '',
+        '',
         sumCuocVc > 0 ? +sumCuocVc.toFixed(2) : '',
         sumCpKhac > 0 ? sumCpKhac : '',
         sumVeCauDuong > 0 ? sumVeCauDuong : '',
