@@ -2594,9 +2594,9 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
           <canvas id="pklCanvas" style="width:100%;height:auto;display:block;background:#fff;"></canvas>
         </div>
       </div>
-      <div class="sheet-footer">
-        <button type="button" class="btn-secondary-lg" style="background:#f3e8ff;color:#6b21a8;border-color:#d8b4fe;" onclick="sharePklPdf()">
-          📤 Gửi Zalo / Chia sẻ
+      <div class="sheet-footer" style="flex-wrap:wrap;">
+        <button type="button" class="btn-secondary-lg" style="background:#eff6ff;color:#1d4ed8;border-color:#93c5fd;" onclick="sharePklPdf()" title="Trên Mobile: Chia sẻ trực tiếp vào App Zalo • Trên Máy tính: Copy thẳng ảnh Phiếu PKL vào bộ nhớ tạm & mở App Zalo PC (Chỉ cần bấm Ctrl+V)">
+          💬 Gửi Zalo (Copy & Mở App)
         </button>
         <button type="button" class="btn-secondary-lg" style="background:#ecfdf5;color:#047857;border-color:#a7f3d0;" onclick="downloadPklPdf()">
           📥 Tải PDF
@@ -6464,8 +6464,76 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
       return `PKL_${plate}_${cont}.pdf`;
     }
 
+    function isMobileOrTabletDevice() {
+      const ua = navigator.userAgent || "";
+      if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return true;
+      // iPadOS 13+ desktop mode detection
+      if (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) return true;
+      return false;
+    }
+
+    function launchZaloDesktopApp() {
+      try {
+        let frame = document.getElementById("zaloProtocolFrame");
+        if (!frame) {
+          frame = document.createElement("iframe");
+          frame.id = "zaloProtocolFrame";
+          frame.style.display = "none";
+          document.body.appendChild(frame);
+        }
+        frame.src = "zalo://";
+      } catch (_) {
+        try {
+          window.location.href = "zalo://";
+        } catch (__) {}
+      }
+    }
+
+    async function copyPklImageAndOpenZaloDesktop() {
+      const canvas = document.getElementById("pklCanvas");
+      const statusText = document.getElementById("pklStatusText");
+      let copiedImage = false;
+
+      if (canvas && navigator.clipboard && window.ClipboardItem) {
+        try {
+          const pngBlob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+          if (pngBlob) {
+            await navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob })]);
+            copiedImage = true;
+          }
+        } catch (clipErr) {
+          console.warn("Clipboard image copy warning:", clipErr);
+        }
+      }
+
+      // Gọi giao thức zalo:// để bật cửa sổ Zalo PC (cài từ file .exe) lên trên cùng
+      launchZaloDesktopApp();
+
+      if (copiedImage) {
+        if (statusText) {
+          statusText.style.color = "#1d4ed8";
+          statusText.innerHTML = `📋 <b>Đã COPY ảnh Phiếu PKL</b> & mở App Zalo PC ➔ Bạn chỉ cần chọn khung chat rồi bấm <b>Ctrl + V</b> để gửi ngay!`;
+        }
+        showToast("📋 Đã Copy Phiếu PKL & mở Zalo PC! Hãy bấm Ctrl + V vào khung chat Zalo.", "success");
+      } else {
+        downloadPklPdf();
+        if (statusText) {
+          statusText.style.color = "#1d4ed8";
+          statusText.innerHTML = `📥 <b>Đã tải file PDF</b> & mở App Zalo PC ➔ Bạn có thể kéo file PDF vừa tải thả vào khung chat Zalo!`;
+        }
+        showToast("📥 Đã tải PDF & mở Zalo PC! Hãy kéo file vào khung chat Zalo.", "success");
+      }
+    }
+
     async function sharePklPdf() {
       try {
+        // Trên Máy tính (Windows/Mac): navigator.share của Windows chỉ hiển thị app từ Microsoft Store (không nhận Zalo cài bằng file .exe).
+        // Vì vậy trên Desktop sẽ tự động Copy ảnh Phiếu PKL sắc nét vào Clipboard + gọi zalo:// để bật thẳng cửa sổ Zalo PC!
+        if (!isMobileOrTabletDevice()) {
+          await copyPklImageAndOpenZaloDesktop();
+          return;
+        }
+
         const blob = buildPklPdfBlob();
         const fileName = getPklFileName();
         const file = new File([blob], fileName, { type: "application/pdf" });
@@ -6478,7 +6546,7 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
           });
           showToast("Đã mở bảng chia sẻ PDF!", "success");
         } else {
-          downloadPklPdf();
+          await copyPklImageAndOpenZaloDesktop();
         }
       } catch (err) {
         if (err && err.name !== "AbortError") {
