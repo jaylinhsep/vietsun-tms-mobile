@@ -4057,20 +4057,22 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
             <td class="pc-truncate" style="max-width:160px;" title="${escapeAttr(item.diaChiNhanPo)}">${escapeAttr(item.diaChiNhanPo)}</td>
             <td style="text-align:center;white-space:nowrap;">${escapeAttr(item.tinhNhanPo)}</td>
             <td class="pc-cell-edit" style="min-width:110px;">
-              <input type="text" class="pc-inp" style="font-weight:800;text-align:center;text-transform:uppercase;${!isXuat ? 'background:#f1f5f9;cursor:not-allowed;' : ''}"
+              <input type="text" class="pc-inp" style="font-weight:800;text-align:center;text-transform:uppercase;${!isXuat ? `background:#f1f5f9;cursor:${item.soContPo ? 'pointer' : 'not-allowed'};` : ''}"
                 id="pc_cont_${item.idPo}" value="${escapeAttr(item.soContPo)}"
                 data-row="${idx}" data-col="cont"
-                ${!isXuat ? 'readonly title="Số cont hàng nhập không được sửa"' : ''}
+                ${!isXuat ? `readonly title="${item.soContPo ? 'Bấm 1 chạm để copy Số Cont' : 'Số cont hàng nhập không được sửa'}"` : `title="${item.soContPo ? 'Bấm để copy hoặc nhập sửa Số Cont' : ''}"`}
+                onclick="if(this.value) copyFieldValue(event, this.value, 'Số Cont', this, true)"
                 onfocus="onPcRowFocus(this)"
                 onkeydown="onPcCellKeyDown(event, ${idx}, 'cont', '${item.idPo}')"
                 onchange="saveInlinePcField('${item.idPo}', 'soContPo', this.value, this)"
                 ondblclick="openEditModal('${item.idPo}')" />
             </td>
             <td class="pc-cell-edit" style="min-width:80px;">
-              <input type="text" class="pc-inp" style="font-weight:700;text-align:center;${!isXuat ? 'background:#f1f5f9;cursor:not-allowed;' : ''}"
+              <input type="text" class="pc-inp" style="font-weight:700;text-align:center;${!isXuat ? `background:#f1f5f9;cursor:${item.soSealPo ? 'pointer' : 'not-allowed'};` : ''}"
                 id="pc_seal_${item.idPo}" value="${escapeAttr(item.soSealPo)}"
                 data-row="${idx}" data-col="seal"
-                ${!isXuat ? 'readonly title="Số seal hàng nhập không được sửa"' : ''}
+                ${!isXuat ? `readonly title="${item.soSealPo ? 'Bấm 1 chạm để copy Số Seal' : 'Số seal hàng nhập không được sửa'}"` : `title="${item.soSealPo ? 'Bấm để copy hoặc nhập sửa Số Seal' : ''}"`}
+                onclick="if(this.value) copyFieldValue(event, this.value, 'Số Seal', this, true)"
                 onfocus="onPcRowFocus(this)"
                 onkeydown="onPcCellKeyDown(event, ${idx}, 'seal', '${item.idPo}')"
                 onchange="saveInlinePcField('${item.idPo}', 'soSealPo', this.value, this)" />
@@ -4627,11 +4629,11 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
         }
 
         const contDisplay = item.soContPo
-          ? `<div class="cont-number">${item.soContPo} ${isoHtml}</div>`
+          ? `<div class="cont-number" style="cursor:pointer;" onclick="copyFieldValue(event, '${escapeAttr(item.soContPo)}', 'Số Cont', this)" title="Bấm 1 chạm để copy Số Cont">${item.soContPo} ${isoHtml}</div>`
           : `<div class="cont-number empty-val">Chưa có số Cont</div>`;
 
         const sealDisplay = item.soSealPo
-          ? `Seal: <b>${item.soSealPo}</b>`
+          ? `<span style="cursor:pointer;" onclick="copyFieldValue(event, '${escapeAttr(item.soSealPo)}', 'Số Seal', this)" title="Bấm 1 chạm để copy Số Seal">Seal: <b>${item.soSealPo}</b></span>`
           : `Seal: <span style="color:#94a3b8;">--</span>`;
 
         const hasTruck = Boolean(item.soXePo);
@@ -5104,14 +5106,16 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
       if (contInp) {
         contInp.readOnly = !isXuat;
         contInp.style.backgroundColor = !isXuat ? "#f1f5f9" : "";
-        contInp.style.cursor = !isXuat ? "not-allowed" : "";
-        contInp.title = !isXuat ? "Số cont hàng nhập là dữ liệu cứng từ hãng tàu, không được sửa" : "";
+        contInp.style.cursor = !isXuat ? (po.soContPo ? "pointer" : "not-allowed") : "";
+        contInp.title = !isXuat ? (po.soContPo ? "Bấm 1 chạm để copy Số Cont" : "Số cont hàng nhập là dữ liệu cứng từ hãng tàu, không được sửa") : "";
+        contInp.onclick = () => { if (!isXuat && contInp.value) copyFieldValue(null, contInp.value, "Số Cont", contInp, true); };
       }
       if (sealInp) {
         sealInp.readOnly = !isXuat;
         sealInp.style.backgroundColor = !isXuat ? "#f1f5f9" : "";
-        sealInp.style.cursor = !isXuat ? "not-allowed" : "";
-        sealInp.title = !isXuat ? "Số seal hàng nhập là dữ liệu cứng từ hãng tàu, không được sửa" : "";
+        sealInp.style.cursor = !isXuat ? (po.soSealPo ? "pointer" : "not-allowed") : "";
+        sealInp.title = !isXuat ? (po.soSealPo ? "Bấm 1 chạm để copy Số Seal" : "Số seal hàng nhập là dữ liệu cứng từ hãng tàu, không được sửa") : "";
+        sealInp.onclick = () => { if (!isXuat && sealInp.value) copyFieldValue(null, sealInp.value, "Số Seal", sealInp, true); };
       }
 
       // Configure Modal Footer Buttons for Export vs Import
@@ -5910,6 +5914,18 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
         `- SĐT: ${sdtLaiXe}\n` +
         `- Thời gian tới kho: `
       );
+    }
+
+    function copyFieldValue(event, val, label, el = null, allowFocus = false) {
+      if (event && !allowFocus) event.stopPropagation();
+      const clean = String(val || "").trim();
+      if (!clean) return;
+      copyTextToClipboard(clean, `📋 Đã copy ${label}: ${clean}`);
+      if (el) {
+        const origBg = el.style.backgroundColor;
+        el.style.backgroundColor = "#dcfce7";
+        setTimeout(() => { el.style.backgroundColor = origBg; }, 450);
+      }
     }
 
     function copyTextToClipboard(text, successMsg) {
