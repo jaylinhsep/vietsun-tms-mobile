@@ -3143,6 +3143,7 @@ try {
                     'total_count'      => (int)$wr['total_count'],
                     'nhap_count'       => (int)$wr['nhap_count'],
                     'xuat_count'       => (int)$wr['xuat_count'],
+                    'gps_link'         => $wr['gps_link'] ?? '',
                     'custom_rates'     => !empty($wr['custom_rates_json']) ? (json_decode($wr['custom_rates_json'], true) ?: null) : null
                 ];
             }

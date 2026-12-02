@@ -4031,6 +4031,9 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
       }
     }
 
+    let isSavingGpsLink = false;
+    let lastSavedGpsSignature = "";
+
     async function saveWarehouseGpsLink() {
       if (!currentEditingPo) return;
       const inp = document.getElementById("inp_gpsLink");
@@ -4040,6 +4043,10 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
       const khoNhanHangPo = (document.getElementById("inp_khoNhanHangPo")?.value || po.khoNhanHangPo || "").trim();
       const diaChiNhanPo = (document.getElementById("inp_diaChiNhanPo")?.value || po.diaChiNhanPo || "").trim();
       const tinhNhanPo = (document.getElementById("inp_tinhNhanPo")?.value || po.tinhNhanPo || "").trim();
+
+      const sig = `${po.idPo}|${khoNhanHangPo}|${gpsLink}`;
+      if (isSavingGpsLink || sig === lastSavedGpsSignature) return;
+      isSavingGpsLink = true;
 
       inp.classList.remove("saved");
       inp.classList.add("saving");
@@ -4061,6 +4068,7 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
         if (!resp.ok || !data || !data.ok) {
           throw new Error((data && data.error) || "Không thể lưu định vị");
         }
+        lastSavedGpsSignature = sig;
         const pid = String(po.idPo || "");
         const kCode = toCleanUpperCode(khoNhanHangPo);
         const aCode = toCleanUpperCode(diaChiNhanPo);
@@ -4079,6 +4087,8 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
       } catch (err) {
         inp.classList.remove("saving");
         showToast("Lỗi lưu link định vị: " + err.message, "error");
+      } finally {
+        isSavingGpsLink = false;
       }
     }
 
@@ -5208,6 +5218,7 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
 
       const inpGpsEl = document.getElementById("inp_gpsLink");
       if (inpGpsEl) {
+        lastSavedGpsSignature = "";
         inpGpsEl.value = resolveGpsLinkForPo(po);
         updateGpsPreviewLink();
       }
