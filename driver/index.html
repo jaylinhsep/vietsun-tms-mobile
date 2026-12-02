@@ -1410,6 +1410,15 @@
           : (isPending ? '<span class="badge" style="background:#fef3c7;color:#b45309;">⏳ Chờ duyệt TMS</span>' : '');
         const warehouseTitle = getCleanWarehouseName(t) || 'Chưa rõ tên kho';
         const addrText = [t.diaChiNhanPo, t.tinhNhanPo ? `(${t.tinhNhanPo})` : ''].filter(Boolean).join(' ');
+        const rawGpsLink = String(t._gpsLink || '').trim();
+        const hasExactGps = /^https?:\/\//i.test(rawGpsLink);
+        const mapSearchQuery = [warehouseTitle !== 'Chưa rõ tên kho' ? warehouseTitle : '', t.diaChiNhanPo, t.tinhNhanPo]
+          .map(x => String(x || '').trim())
+          .filter(x => x && x !== '.' && x !== 'THONG BAO SAU')
+          .join(', ');
+        const mapsNavUrl = hasExactGps
+          ? rawGpsLink
+          : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapSearchQuery || 'Việt Nam')}`;
 
         return `
           <div class="trip-card ${typeClass}">
@@ -1468,6 +1477,7 @@
 
             <div class="btn-row" style="flex-wrap:wrap;">
               ${phoneClean ? `<a href="tel:${phoneClean}" class="btn btn-call" style="flex:1 1 auto;">📞 Gọi kho</a>` : ''}
+              <a href="${mapsNavUrl}" target="_blank" rel="noopener" class="btn" style="background:${hasExactGps ? '#0d9488' : '#0284c7'};color:#fff;flex:1 1 auto;text-decoration:none;" title="${hasExactGps ? 'Mở định vị Google Maps chính xác' : 'Mở Google Maps tìm địa chỉ kho'}">🧭 ${hasExactGps ? 'Định vị' : 'Chỉ đường'}</a>
               <button class="btn" style="background:#0068ff;color:#fff;flex:1 1 auto;" onclick="shareDriverTripZalo('${t.idPo}')">💬 Share Zalo</button>
               <button class="btn" style="background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd;flex:1 1 auto;" onclick="copyDriverTripText('${t.idPo}')">📋 Copy TT</button>
             </div>

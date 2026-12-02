@@ -2551,6 +2551,21 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
                 onchange="onFieldChanged('notePo')"
               />
             </div>
+
+            <div class="form-group full" id="grp_gpsLink">
+              <label>
+                <span>📍 Link định vị Google Maps (Tài xế & Vendor)</span>
+                <span id="gpsOpenPreviewLink" style="font-size:11px;"></span>
+              </label>
+              <input
+                type="url"
+                class="form-control"
+                id="inp_gpsLink"
+                placeholder="Dán link Google Maps (VD: https://maps.app.goo.gl/...)"
+                oninput="updateGpsPreviewLink()"
+                onchange="saveWarehouseGpsLink()"
+              />
+            </div>
           </div>
         </form>
       </div>
@@ -3968,6 +3983,105 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
     initTtCheckedLocal();
     setTimeout(() => { loadTtStatusFromServer(false); }, 450);
 
+    let gpsMapsCache = { byPo: {}, byKho: {}, byAddr: {} };
+
+    async function loadWarehouseGpsFromServer() {
+      try {
+        const resp = await fetch("/api/index.php?route=warehouse_gps", { cache: "no-store" });
+        if (!resp.ok) return;
+        const data = await resp.json();
+        if (data && data.ok) {
+          gpsMapsCache = {
+            byPo: data.byPo || {},
+            byKho: data.byKho || {},
+            byAddr: data.byAddr || {}
+          };
+          if (currentEditingPo) {
+            const inpGps = document.getElementById("inp_gpsLink");
+            if (inpGps && !dirtyFields.has("gpsLink")) {
+              inpGps.value = resolveGpsLinkForPo(currentEditingPo);
+              updateGpsPreviewLink();
+            }
+          }
+        }
+      } catch (_) {}
+    }
+    setTimeout(() => { loadWarehouseGpsFromServer(); }, 600);
+
+    function resolveGpsLinkForPo(po) {
+      if (!po) return "";
+      const pid = String(po.idPo || "");
+      if (pid && gpsMapsCache.byPo[pid]) return gpsMapsCache.byPo[pid];
+      const kCode = toCleanUpperCode(po.khoNhanHangPo || "");
+      if (kCode && gpsMapsCache.byKho[kCode]) return gpsMapsCache.byKho[kCode];
+      const aCode = toCleanUpperCode(po.diaChiNhanPo || "");
+      if (aCode && gpsMapsCache.byAddr[aCode]) return gpsMapsCache.byAddr[aCode];
+      return "";
+    }
+
+    function updateGpsPreviewLink() {
+      const inp = document.getElementById("inp_gpsLink");
+      const wrap = document.getElementById("gpsOpenPreviewLink");
+      if (!inp || !wrap) return;
+      const val = (inp.value || "").trim();
+      if (/^https?:\/\//i.test(val)) {
+        wrap.innerHTML = `<a href="${escapeAttr(val)}" target="_blank" rel="noopener" style="color:#0d9488;font-weight:700;text-decoration:underline;">🧭 Mở thử Maps</a>`;
+      } else {
+        wrap.innerHTML = "";
+      }
+    }
+
+    async function saveWarehouseGpsLink() {
+      if (!currentEditingPo) return;
+      const inp = document.getElementById("inp_gpsLink");
+      if (!inp) return;
+      const gpsLink = (inp.value || "").trim();
+      const po = currentEditingPo;
+      const khoNhanHangPo = (document.getElementById("inp_khoNhanHangPo")?.value || po.khoNhanHangPo || "").trim();
+      const diaChiNhanPo = (document.getElementById("inp_diaChiNhanPo")?.value || po.diaChiNhanPo || "").trim();
+      const tinhNhanPo = (document.getElementById("inp_tinhNhanPo")?.value || po.tinhNhanPo || "").trim();
+
+      inp.classList.remove("saved");
+      inp.classList.add("saving");
+      try {
+        const resp = await fetch("/api/index.php?route=warehouse_gps/save", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            idPo: String(po.idPo || ""),
+            khoNhanHangPo,
+            diaChiNhanPo,
+            tinhNhanPo,
+            tenKhachPo: po.tenKhachPo || "",
+            xuatNhapPo: po.xuatNhapPo || "N",
+            gpsLink
+          })
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data || !data.ok) {
+          throw new Error((data && data.error) || "Không thể lưu định vị");
+        }
+        const pid = String(po.idPo || "");
+        const kCode = toCleanUpperCode(khoNhanHangPo);
+        const aCode = toCleanUpperCode(diaChiNhanPo);
+        if (gpsLink) {
+          if (pid) gpsMapsCache.byPo[pid] = gpsLink;
+          if (kCode) gpsMapsCache.byKho[kCode] = gpsLink;
+          if (aCode) gpsMapsCache.byAddr[aCode] = gpsLink;
+        } else {
+          if (pid) delete gpsMapsCache.byPo[pid];
+        }
+        inp.classList.remove("saving");
+        inp.classList.add("saved");
+        dirtyFields.delete("gpsLink");
+        updateGpsPreviewLink();
+        showToast(data.message || "Đã lưu link định vị Google Maps!", "success");
+      } catch (err) {
+        inp.classList.remove("saving");
+        showToast("Lỗi lưu link định vị: " + err.message, "error");
+      }
+    }
+
     async function onToggleTtStatus(idPo, isChecked) {
       const pid = String(idPo);
       if (isChecked) {
@@ -5092,6 +5206,12 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
       const inpNoteEl = document.getElementById("inp_notePo");
       if (inpNoteEl) inpNoteEl.value = resolvedNote;
 
+      const inpGpsEl = document.getElementById("inp_gpsLink");
+      if (inpGpsEl) {
+        inpGpsEl.value = resolveGpsLinkForPo(po);
+        updateGpsPreviewLink();
+      }
+
       // Clear status styling
       document.querySelectorAll("#editPoForm .form-control").forEach(el => {
         el.classList.remove("saving", "saved", "warn-iso");
@@ -5801,6 +5921,11 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
           if (val !== curVal || dirtyFields.has(f)) {
             await syncSingleFieldToServer(f);
           }
+        }
+
+        const inpGps = document.getElementById("inp_gpsLink");
+        if (inpGps && inpGps.value.trim() !== resolveGpsLinkForPo(currentEditingPo)) {
+          await saveWarehouseGpsLink();
         }
 
         showToast(`Đã đồng bộ hoàn tất lô #${currentEditingPo.idPo}!`, "success");

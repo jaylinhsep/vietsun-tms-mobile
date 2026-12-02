@@ -1735,6 +1735,151 @@ try {
         ensure_schema($pdo);
     }
 
+    // Đảm bảo bảng lưu Link định vị Google Maps (tms_trip_gps + cột gps_link trên tms_warehouses_2026)
+    $ensureGpsSchema = function($pdo) {
+        $flag = sys_get_temp_dir() . '/vietsun_gps_schema_v1.flag';
+        if (file_exists($flag)) return;
+        try {
+            $pdo->exec("
+                CREATE TABLE IF NOT EXISTS `tms_trip_gps` (
+                    `id_po` VARCHAR(32) PRIMARY KEY,
+                    `kho_name` VARCHAR(255) NOT NULL DEFAULT '',
+                    `dia_chi` TEXT NULL,
+                    `gps_link` TEXT NOT NULL,
+                    `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            ");
+            $tbl = $pdo->query("SHOW TABLES LIKE 'tms_warehouses_2026'")->fetchColumn();
+            if ($tbl) {
+                $col = $pdo->query("SHOW COLUMNS FROM `tms_warehouses_2026` LIKE 'gps_link'")->fetch();
+                if (!$col) {
+                    $pdo->exec("ALTER TABLE `tms_warehouses_2026` ADD COLUMN `gps_link` TEXT NULL AFTER `custom_rates_json`");
+                }
+            }
+            @file_put_contents($flag, '1');
+        } catch (Exception $e) {}
+    };
+
+    $loadGpsMaps = function($pdo) use ($ensureGpsSchema) {
+        $ensureGpsSchema($pdo);
+        $byPo = [];
+        $byKho = [];
+        $byAddr = [];
+        try {
+            $stTrip = $pdo->query("SELECT id_po, gps_link FROM tms_trip_gps WHERE gps_link IS NOT NULL AND gps_link != ''");
+            if ($stTrip) {
+                foreach ($stTrip->fetchAll() as $r) {
+                    $pid = trim((string)($r['id_po'] ?? ''));
+                    $lnk = trim((string)($r['gps_link'] ?? ''));
+                    if ($pid !== '' && $lnk !== '') $byPo[$pid] = $lnk;
+                }
+            }
+            $tbl = $pdo->query("SHOW TABLES LIKE 'tms_warehouses_2026'")->fetchColumn();
+            if ($tbl) {
+                $stWh = $pdo->query("SELECT kho_name, dia_chi, gps_link FROM tms_warehouses_2026 WHERE gps_link IS NOT NULL AND gps_link != ''");
+                if ($stWh) {
+                    foreach ($stWh->fetchAll() as $w) {
+                        $lnk = trim((string)($w['gps_link'] ?? ''));
+                        if ($lnk === '') continue;
+                        $kCode = to_clean_code($w['kho_name'] ?? '');
+                        $aCode = to_clean_code($w['dia_chi'] ?? '');
+                        if ($kCode !== '' && !isset($byKho[$kCode])) $byKho[$kCode] = $lnk;
+                        if ($aCode !== '' && !isset($byAddr[$aCode])) $byAddr[$aCode] = $lnk;
+                    }
+                }
+            }
+        } catch (Exception $e) {}
+        return ['byPo' => $byPo, 'byKho' => $byKho, 'byAddr' => $byAddr];
+    };
+
+    $attachGpsToTrips = function($pdo, &$trips) use ($loadGpsMaps) {
+        if (empty($trips)) return;
+        $maps = $loadGpsMaps($pdo);
+        foreach ($trips as &$tr) {
+            $pid = (string)($tr['idPo'] ?? '');
+            $kCode = to_clean_code($tr['khoNhanHangPo'] ?? '');
+            $aCode = to_clean_code($tr['diaChiNhanPo'] ?? '');
+            $lnk = $maps['byPo'][$pid] ?? ($maps['byKho'][$kCode] ?? ($maps['byAddr'][$aCode] ?? ''));
+            $tr['_gpsLink'] = $lnk;
+        }
+        unset($tr);
+    };
+
+    if ($route === 'warehouse_gps' || $route === 'api/warehouse_gps') {
+        $maps = $loadGpsMaps($pdo);
+        echo json_encode(['ok' => true] + $maps);
+        exit;
+    }
+
+    if ($route === 'warehouse_gps/save') {
+        $ensureGpsSchema($pdo);
+        $idPo = trim((string)($jsonBody['idPo'] ?? ''));
+        $khoName = trim((string)($jsonBody['khoNhanHangPo'] ?? ''));
+        $diaChi = trim((string)($jsonBody['diaChiNhanPo'] ?? ''));
+        $tinh = trim((string)($jsonBody['tinhNhanPo'] ?? ''));
+        $khach = trim((string)($jsonBody['tenKhachPo'] ?? ''));
+        $gpsLink = trim((string)($jsonBody['gpsLink'] ?? ''));
+
+        if ($idPo !== '') {
+            if ($gpsLink !== '') {
+                $st = $pdo->prepare("
+                    INSERT INTO `tms_trip_gps` (`id_po`, `kho_name`, `dia_chi`, `gps_link`)
+                    VALUES (?, ?, ?, ?)
+                    ON DUPLICATE KEY UPDATE `kho_name` = VALUES(`kho_name`), `dia_chi` = VALUES(`dia_chi`), `gps_link` = VALUES(`gps_link`), `updated_at` = CURRENT_TIMESTAMP
+                ");
+                $st->execute([$idPo, $khoName, $diaChi, $gpsLink]);
+            } else {
+                $pdo->prepare("DELETE FROM `tms_trip_gps` WHERE `id_po` = ?")->execute([$idPo]);
+            }
+        }
+
+        // Đồng bộ qua danh mục kho tms_warehouses_2026 (vietsun.site/cuoc)
+        $syncedWhCode = '';
+        try {
+            $tbl = $pdo->query("SHOW TABLES LIKE 'tms_warehouses_2026'")->fetchColumn();
+            if ($tbl && ($khoName !== '' || $diaChi !== '')) {
+                $kCodeTarget = to_clean_code($khoName);
+                $aCodeTarget = to_clean_code($diaChi);
+                $whRows = $pdo->query("SELECT wh_code, kho_name, dia_chi FROM tms_warehouses_2026")->fetchAll();
+                $matchedCodes = [];
+                foreach ($whRows as $wr) {
+                    $wk = to_clean_code($wr['kho_name'] ?? '');
+                    $wa = to_clean_code($wr['dia_chi'] ?? '');
+                    if (($kCodeTarget !== '' && $wk === $kCodeTarget) || ($aCodeTarget !== '' && $wa === $aCodeTarget && $kCodeTarget === '')) {
+                        $matchedCodes[] = $wr['wh_code'];
+                    }
+                }
+                if (!empty($matchedCodes)) {
+                    $stUpWh = $pdo->prepare("UPDATE tms_warehouses_2026 SET gps_link = ? WHERE wh_code = ?");
+                    foreach ($matchedCodes as $mc) {
+                        $stUpWh->execute([$gpsLink, $mc]);
+                    }
+                    $syncedWhCode = $matchedCodes[0];
+                } elseif ($gpsLink !== '') {
+                    $maxCodeRow = $pdo->query("SELECT wh_code FROM tms_warehouses_2026 WHERE wh_code LIKE 'KHO-%' ORDER BY LENGTH(wh_code) DESC, wh_code DESC LIMIT 1")->fetchColumn();
+                    $nextNum = ($maxCodeRow && preg_match('/KHO-(\d+)/', $maxCodeRow, $m))
+                        ? ((int)$m[1]) + 1
+                        : ((int)$pdo->query("SELECT COUNT(*) FROM tms_warehouses_2026")->fetchColumn()) + 1;
+                    $newWhCode = 'KHO-' . str_pad((string)$nextNum, 4, '0', STR_PAD_LEFT);
+                    $stInsWh = $pdo->prepare("
+                        INSERT INTO tms_warehouses_2026 (wh_code, kho_name, dia_chi, tinh_tms, customers, route_code, match_confidence, match_reason, total_count, nhap_count, xuat_count, gps_link)
+                        VALUES (?, ?, ?, ?, ?, '', 'NONE', '', 1, 0, 0, ?)
+                    ");
+                    $stInsWh->execute([$newWhCode, $khoName ?: $khach, $diaChi, $tinh, $khach, $gpsLink]);
+                    $syncedWhCode = $newWhCode;
+                }
+            }
+        } catch (Exception $e) {}
+
+        echo json_encode([
+            'ok'           => true,
+            'gpsLink'      => $gpsLink,
+            'syncedWhCode' => $syncedWhCode,
+            'message'      => $gpsLink !== '' ? 'Đã lưu link định vị Google Maps & đồng bộ sang Danh mục Kho!' : 'Đã xóa link định vị!'
+        ]);
+        exit;
+    }
+
     // ========================================================================
     // 1. ĐĂNG NHẬP TÀI XẾ (USER = SỐ XE HOẶC SĐT, PASS MẶC ĐỊNH = 123456)
     // ========================================================================
@@ -2703,6 +2848,7 @@ try {
                     nhap_count INT NOT NULL DEFAULT 0,
                     xuat_count INT NOT NULL DEFAULT 0,
                     custom_rates_json TEXT NULL,
+                    gps_link TEXT NULL,
                     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                     INDEX idx_route_code (route_code),
                     INDEX idx_total_count (total_count)
@@ -2922,6 +3068,7 @@ try {
         };
 
         $ensureCuocTables($pdo);
+        $ensureGpsSchema($pdo);
 
         // GET cuoc/overview: Trả về toàn bộ Tuyến đường (kèm lịch sử các kỳ điều chỉnh), Cấu hình & Danh sách Kho 2026
         if ($route === 'cuoc/overview') {
@@ -3728,6 +3875,7 @@ try {
             $totalCount = isset($jsonBody['total_count']) ? (int)$jsonBody['total_count'] : 0;
             $nhapCount = isset($jsonBody['nhap_count']) ? (int)$jsonBody['nhap_count'] : 0;
             $xuatCount = isset($jsonBody['xuat_count']) ? (int)$jsonBody['xuat_count'] : 0;
+            $gpsLink = trim((string)($jsonBody['gps_link'] ?? ''));
             $customRatesJson = isset($jsonBody['custom_rates']) && is_array($jsonBody['custom_rates'])
                 ? json_encode($jsonBody['custom_rates'], JSON_UNESCAPED_UNICODE)
                 : null;
@@ -3753,8 +3901,8 @@ try {
                 : ($routeCode !== '' ? 'Cập nhật trực tiếp' : '');
 
             $st = $pdo->prepare("
-                INSERT INTO tms_warehouses_2026 (wh_code, kho_name, dia_chi, tinh_tms, customers, route_code, match_confidence, match_reason, total_count, nhap_count, xuat_count, custom_rates_json)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO tms_warehouses_2026 (wh_code, kho_name, dia_chi, tinh_tms, customers, route_code, match_confidence, match_reason, total_count, nhap_count, xuat_count, custom_rates_json, gps_link)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON DUPLICATE KEY UPDATE
                     kho_name = VALUES(kho_name),
                     dia_chi = VALUES(dia_chi),
@@ -3763,7 +3911,8 @@ try {
                     route_code = VALUES(route_code),
                     match_confidence = VALUES(match_confidence),
                     match_reason = VALUES(match_reason),
-                    custom_rates_json = COALESCE(VALUES(custom_rates_json), custom_rates_json)
+                    custom_rates_json = COALESCE(VALUES(custom_rates_json), custom_rates_json),
+                    gps_link = VALUES(gps_link)
             ");
             $st->execute([
                 $whCode,
@@ -3777,7 +3926,8 @@ try {
                 $totalCount,
                 $nhapCount,
                 $xuatCount,
-                $customRatesJson
+                $customRatesJson,
+                $gpsLink
             ]);
             echo json_encode(['ok' => true, 'wh_code' => $whCode, 'message' => "Đã lưu thông tin kho $whCode!"]);
             exit;
@@ -4542,6 +4692,8 @@ try {
             }
         }
 
+        $attachGpsToTrips($pdo, $myTrips);
+
         echo json_encode([
             'ok'          => true,
             'today'       => date('Y-m-d'),
@@ -4858,6 +5010,8 @@ try {
                 ];
             }
         }
+
+        $attachGpsToTrips($pdo, $vendorTrips);
 
         echo json_encode([
             'ok'          => true,
