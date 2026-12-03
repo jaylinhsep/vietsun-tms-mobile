@@ -730,7 +730,7 @@
     <section id="panelRoutes">
       <div class="filter-bar">
         <div class="filter-group">
-          <input type="text" id="routeSearch" class="input search-input" placeholder="🔍 Gõ Mã tuyến (VD: BI-KV1-015), Tên KCN, Quận/Huyện, Tỉnh..." oninput="renderRoutesTable()" />
+          <input type="text" id="routeSearch" class="input search-input" placeholder="🔍 Gõ Mã tuyến, Tên KCN, Tỉnh hoặc Giá cước (VD: 3152177)..." oninput="renderRoutesTable()" />
           <select id="routeProvinceFilter" class="select" onchange="renderRoutesTable()">
             <option value="">📍 Tất cả Tỉnh / Thành phố (Sau sáp nhập)</option>
           </select>
@@ -1864,14 +1864,30 @@
         </tr>
       `;
 
-      const q = normStr(document.getElementById('routeSearch').value);
+      const rawQ = document.getElementById('routeSearch').value.trim();
+      const q = normStr(rawQ);
+      const isNumericQuery = /^[0-9.,\s]+$/.test(rawQ);
+      const qDigits = isNumericQuery ? rawQ.replace(/\D/g, '') : '';
       const prov = document.getElementById('routeProvinceFilter').value;
 
       const list = appData.routes.filter(r => {
         if (prov && r.tinh !== prov) return false;
-        if (q) {
+        if (q || qDigits) {
           const hay = normStr(r.route_code + ' ' + r.dia_diem + ' ' + r.tinh);
-          if (!hay.includes(q)) return false;
+          const matchText = q && hay.includes(q);
+          let matchPrice = false;
+          if (qDigits) {
+            for (let i = 0; i < carriers.length; i++) {
+              const c = carriers[i];
+              const p20 = String(getRouteCarrierRate(r, c, 'c20') || '');
+              const p40 = String(getRouteCarrierRate(r, c, 'c40') || '');
+              if (p20.includes(qDigits) || p40.includes(qDigits)) {
+                matchPrice = true;
+                break;
+              }
+            }
+          }
+          if (!matchText && !matchPrice) return false;
         }
         return true;
       });
@@ -1890,7 +1906,9 @@
           const c20 = getRouteCarrierRate(r, c, 'c20');
           const c40 = getRouteCarrierRate(r, c, 'c40');
           const cls = c === 'VIETSUN' ? 'num num-vs' : 'num';
-          return `<td class="${cls}">${fmtMoney(c20)}</td><td class="${cls}">${fmtMoney(c40)}</td>`;
+          const hl20 = (qDigits && qDigits.length >= 3 && String(c20).includes(qDigits)) ? ' style="background:#fef08a; color:#b91c1c; font-weight:800;"' : '';
+          const hl40 = (qDigits && qDigits.length >= 3 && String(c40).includes(qDigits)) ? ' style="background:#fef08a; color:#b91c1c; font-weight:800;"' : '';
+          return `<td class="${cls}"${hl20}>${fmtMoney(c20)}</td><td class="${cls}"${hl40}>${fmtMoney(c40)}</td>`;
         }).join('');
 
         return `
