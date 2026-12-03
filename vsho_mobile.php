@@ -6291,6 +6291,18 @@
       ctx.stroke();
     }
 
+    function getPklSealRuleLabel(po) {
+      if (!po) return "";
+      const vendor = (po.donViVcPo || "VIETSUN").toUpperCase().trim();
+      if (!vendor || vendor === "VIETSUN") return "";
+      const noiLayCont = decodeHtmlEntities(po.noiLayContPo || "")
+        .toUpperCase()
+        .replace(/[’'`]/g, "'")
+        .replace(/\s+/g, " ")
+        .trim();
+      return /^KH\s*(20|40)\s*'?$/.test(noiLayCont) ? "CẤP SEAL VIETSUN" : "KHÔNG CẤP SEAL";
+    }
+
     function renderPklToCanvas(po, targetCanvas) {
       const canvas = targetCanvas || document.getElementById("pklCanvas");
       if (!canvas) return;
@@ -6325,16 +6337,8 @@
       const ngayHa = (po.ngayTraHang && po.ngayTraHang !== "2021-11-11") ? formatIsoToVN(po.ngayTraHang) : formatIsoToVN(getTodayISO());
 
       // 1. Top-Right Red Fleet & Plate Header
-      let sealRuleText = "";
-      if (vendor && vendor !== "VIETSUN") {
-        const noiLayCont = decodeHtmlEntities(po.noiLayContPo || "")
-          .toUpperCase()
-          .replace(/[’'`]/g, "'")
-          .replace(/\s+/g, " ")
-          .trim();
-        const isKhContainer = /^KH\s*(20|40)\s*'?$/.test(noiLayCont);
-        sealRuleText = isKhContainer ? " (CẤP SEAL VIETSUN)" : " (KHÔNG CẤP SEAL)";
-      }
+      const sealLabel = getPklSealRuleLabel(po);
+      const sealRuleText = sealLabel ? ` (${sealLabel})` : "";
       const headerFleetText = `${vendor}${plate ? " - " + plate : ""}${sealRuleText}`;
       ctx.fillStyle = "#ea0000";
       ctx.font = 'bold 36px "Times New Roman", Times, serif';
@@ -6627,10 +6631,12 @@
         const file = new File([blob], fileName, { type: "application/pdf" });
 
         if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          const sealLabel = getPklSealRuleLabel(currentPklPo);
+          const shareText = `Phiếu PKL hạ cảng xe ${currentPklPo?.soXePo || ""} - Cont ${currentPklPo?.soContPo || ""}${sealLabel ? " - " + sealLabel : ""}`;
           await navigator.share({
             files: [file],
             title: `Phiếu PKL ${currentPklPo?.soContPo || ""}`,
-            text: `Phiếu PKL hạ cảng xe ${currentPklPo?.soXePo || ""} - Cont ${currentPklPo?.soContPo || ""}`
+            text: shareText
           });
           showToast("Đã mở bảng chia sẻ PDF!", "success");
         } else {
