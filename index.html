@@ -6325,10 +6325,21 @@
       const ngayHa = (po.ngayTraHang && po.ngayTraHang !== "2021-11-11") ? formatIsoToVN(po.ngayTraHang) : formatIsoToVN(getTodayISO());
 
       // 1. Top-Right Red Fleet & Plate Header
+      let sealRuleText = "";
+      if (vendor && vendor !== "VIETSUN") {
+        const noiLayCont = decodeHtmlEntities(po.noiLayContPo || "")
+          .toUpperCase()
+          .replace(/[’'`]/g, "'")
+          .replace(/\s+/g, " ")
+          .trim();
+        const isKhContainer = /^KH\s*(20|40)\s*'?$/.test(noiLayCont);
+        sealRuleText = isKhContainer ? " (CẤP SEAL VIETSUN)" : " (KHÔNG CẤP SEAL)";
+      }
+      const headerFleetText = `${vendor}${plate ? " - " + plate : ""}${sealRuleText}`;
       ctx.fillStyle = "#ea0000";
       ctx.font = 'bold 36px "Times New Roman", Times, serif';
       ctx.textAlign = "right";
-      ctx.fillText(`${vendor}${plate ? " - " + plate : ""}`, 1580, 140);
+      ctx.fillText(headerFleetText, 1580, 140, 1476);
 
       // 2. Top-Left Vietsun Logo & Company Block
       if (vietsunLogoImg && vietsunLogoImg.complete && vietsunLogoImg.naturalWidth > 0) {
