@@ -4339,6 +4339,177 @@ try {
                 ];
             };
 
+            // Helper tự động quét & thêm Kho mới phát sinh từ TMS gốc vào tms_warehouses_2026 (O(1) Hash Map trên RAM, không tốn tài nguyên)
+            $syncNewWarehousesFromShipments = function($pdo, $shipmentsList) {
+                if (empty($shipmentsList)) return 0;
+
+                $whRows = $pdo->query("SELECT wh_code, kho_name, dia_chi, route_code FROM tms_warehouses_2026")->fetchAll();
+                $byKhoDia = [];
+                $byKho    = [];
+                $byDia    = [];
+                foreach ($whRows as $wr) {
+                    $nk = to_clean_code($wr['kho_name'] ?? '');
+                    $na = to_clean_code($wr['dia_chi'] ?? '');
+                    if ($nk !== '' || $na !== '') {
+                        $byKhoDia[$nk . '||' . $na] = true;
+                    }
+                    if ($nk !== '') {
+                        $byKho[$nk] = true;
+                    }
+                    if (strlen($na) > 8) {
+                        $byDia[$na] = true;
+                    }
+                }
+
+                $normText = function($str) {
+                    $s = mb_strtolower(trim((string)$str), 'UTF-8');
+                    $s = preg_replace('/[àáạảãâầấậẩẫăằắặẳẵ]/u', 'a', $s);
+                    $s = preg_replace('/[èéẹẻẽêềếệểễ]/u', 'e', $s);
+                    $s = preg_replace('/[ìíịỉĩ]/u', 'i', $s);
+                    $s = preg_replace('/[òóọỏõôồốộổỗơờớợởỡ]/u', 'o', $s);
+                    $s = preg_replace('/[ùúụủũưừứựửữ]/u', 'u', $s);
+                    $s = preg_replace('/[ỳýỵỷỹ]/u', 'y', $s);
+                    $s = preg_replace('/đ/u', 'd', $s);
+                    $s = preg_replace('/[^a-z0-9\s]/u', ' ', $s);
+                    return trim(preg_replace('/\s+/', ' ', $s));
+                };
+
+                $mergeProvince = function($rawTinh) use ($normText) {
+                    $t = strtoupper($normText($rawTinh));
+                    if ($t === '') return '';
+                    $map = [
+                        'BINH DUONG' => 'HCM', 'BRVT' => 'HCM', 'BA RIA VUNG TAU' => 'HCM', 'HO CHI MINH' => 'HCM', 'TP HCM' => 'HCM', 'TPHCM' => 'HCM', 'HCM' => 'HCM',
+                        'BINH THUAN' => 'Lâm Đồng', 'DAK NONG' => 'Lâm Đồng', 'LAM DONG' => 'Lâm Đồng',
+                        'BINH PHUOC' => 'Đồng Nai', 'DONG NAI' => 'Đồng Nai',
+                        'LONG AN' => 'Tây Ninh', 'TAY NINH' => 'Tây Ninh',
+                        'TIEN GIANG' => 'Đồng Tháp', 'DONG THAP' => 'Đồng Tháp',
+                        'TRA VINH' => 'Vĩnh Long', 'BEN TRE' => 'Vĩnh Long', 'VINH LONG' => 'Vĩnh Long',
+                        'HAU GIANG' => 'Cần Thơ', 'SOC TRANG' => 'Cần Thơ', 'CAN THO' => 'Cần Thơ',
+                        'BAC LIEU' => 'Cà Mau', 'CA MAU' => 'Cà Mau',
+                        'KIEN GIANG' => 'An Giang', 'AN GIANG' => 'An Giang'
+                    ];
+                    foreach ($map as $k => $v) {
+                        if (strpos($t, $k) !== false) return $v;
+                    }
+                    return trim((string)$rawTinh);
+                };
+
+                $pendingNew = [];
+                foreach ($shipmentsList as $it) {
+                    $kho = trim((string)($it['khoNhanHangPo'] ?? ''));
+                    $dia = trim((string)($it['diaChiNhanPo'] ?? ''));
+                    if (($kho === '' || preg_match('/^[\.\-\s,]+$/u', $kho)) && ($dia === '' || preg_match('/^[\.\-\s,]+$/u', $dia))) {
+                        continue;
+                    }
+                    if ($kho === '' || preg_match('/^[\.\-\s,]+$/u', $kho)) {
+                        $kho = trim((string)($it['tenKhachPo'] ?? ''));
+                    }
+                    $nk = to_clean_code($kho);
+                    $na = to_clean_code($dia);
+                    if ($nk === '' && $na === '') continue;
+
+                    if (isset($byKhoDia[$nk . '||' . $na]) || ($nk !== '' && isset($byKho[$nk])) || (strlen($na) > 8 && isset($byDia[$na]))) {
+                        continue;
+                    }
+
+                    $groupKey = $nk . '||' . $na;
+                    $xn = (($it['xuatNhapPo'] ?? 'N') === 'X') ? 'X' : 'N';
+                    $khach = trim((string)($it['tenKhachPo'] ?? ''));
+                    if (!isset($pendingNew[$groupKey])) {
+                        $pendingNew[$groupKey] = [
+                            'kho_name'   => $kho,
+                            'dia_chi'    => $dia,
+                            'tinh_tms'   => $mergeProvince($it['tinhNhanPo'] ?? ''),
+                            'customers'  => $khach,
+                            'total'      => 1,
+                            'nhap'       => ($xn === 'N' ? 1 : 0),
+                            'xuat'       => ($xn === 'X' ? 1 : 0)
+                        ];
+                    } else {
+                        $pendingNew[$groupKey]['total']++;
+                        if ($xn === 'X') $pendingNew[$groupKey]['xuat']++;
+                        else $pendingNew[$groupKey]['nhap']++;
+                    }
+                }
+
+                if (empty($pendingNew)) return 0;
+
+                // Chỉ query 246 tuyến khi thực sự có kho mới để tự động gợi ý gán Mã Tuyến theo tên KCN/Địa điểm
+                $routesForMatch = [];
+                try {
+                    foreach ($pdo->query("SELECT route_code, dia_diem, tinh FROM tms_routes")->fetchAll() as $rr) {
+                        $nd = $normText($rr['dia_diem'] ?? '');
+                        if (strlen($nd) >= 5) {
+                            $routesForMatch[] = [
+                                'route_code' => $rr['route_code'],
+                                'dia_diem'   => $rr['dia_diem'],
+                                'norm_dd'    => $nd,
+                                'tinh'       => $mergeProvince($rr['tinh'] ?? '')
+                            ];
+                        }
+                    }
+                } catch (Exception $e) {}
+
+                $maxCodeRow = $pdo->query("SELECT wh_code FROM tms_warehouses_2026 WHERE wh_code LIKE 'KHO-%' ORDER BY LENGTH(wh_code) DESC, wh_code DESC LIMIT 1")->fetchColumn();
+                $nextNum = ($maxCodeRow && preg_match('/KHO-(\d+)/', $maxCodeRow, $m))
+                    ? ((int)$m[1]) + 1
+                    : ((int)$pdo->query("SELECT COUNT(*) FROM tms_warehouses_2026")->fetchColumn()) + 1;
+
+                $stIns = $pdo->prepare("
+                    INSERT IGNORE INTO tms_warehouses_2026
+                    (wh_code, kho_name, dia_chi, tinh_tms, customers, route_code, match_confidence, match_reason, total_count, nhap_count, xuat_count)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ");
+
+                $inserted = 0;
+                $pdo->beginTransaction();
+                try {
+                    foreach ($pendingNew as $pw) {
+                        $whCode = 'KHO-' . str_pad((string)$nextNum, 4, '0', STR_PAD_LEFT);
+                        $nextNum++;
+
+                        $matchedRoute = '';
+                        $matchConf = 'NONE';
+                        $matchReason = '';
+                        $hayNorm = $normText($pw['kho_name'] . ' ' . $pw['dia_chi']);
+                        if ($hayNorm !== '' && !empty($routesForMatch)) {
+                            $bestLen = 0;
+                            foreach ($routesForMatch as $rt) {
+                                if (strpos($hayNorm, $rt['norm_dd']) !== false && strlen($rt['norm_dd']) > $bestLen) {
+                                    $bestLen = strlen($rt['norm_dd']);
+                                    $matchedRoute = $rt['route_code'];
+                                    $matchConf = 'AUTO_SYNC';
+                                    $matchReason = 'Tự động nhận diện theo địa điểm: ' . $rt['dia_diem'];
+                                    if ($pw['tinh_tms'] === '' && $rt['tinh'] !== '') {
+                                        $pw['tinh_tms'] = $rt['tinh'];
+                                    }
+                                }
+                            }
+                        }
+
+                        $stIns->execute([
+                            $whCode,
+                            $pw['kho_name'],
+                            $pw['dia_chi'],
+                            $pw['tinh_tms'],
+                            $pw['customers'],
+                            $matchedRoute,
+                            $matchConf,
+                            $matchReason,
+                            $pw['total'],
+                            $pw['nhap'],
+                            $pw['xuat']
+                        ]);
+                        $inserted++;
+                    }
+                    $pdo->commit();
+                } catch (Exception $e) {
+                    if ($pdo->inTransaction()) $pdo->rollBack();
+                }
+
+                return $inserted;
+            };
+
             // ROUTE 1: POST/GET cuoc/ketoan-vs-sync — Đồng bộ cuốn chiếu 1 cửa sổ ngắn (VD: 5-7 ngày) từ TMS gốc vào MySQL Cache
             // Mỗi request chỉ gọi 1 lần index-ajax Nhập + 1 lần index-ajax Xuất -> chỉ mất ~2-3 giây, KHÔNG BAO GIỜ NGHẼN CỔ CHAI!
             if ($route === 'cuoc/ketoan-vs-sync') {
@@ -4419,12 +4590,15 @@ try {
                     throw $e;
                 }
 
+                $newWhCount = $syncNewWarehousesFromShipments($pdo, $windowBookings);
+
                 echo json_encode([
-                    'ok'         => true,
-                    'winStart'   => $winStart,
-                    'winEnd'     => $winEnd,
-                    'savedCount' => $savedCount,
-                    'debitCount' => count($debitMap)
+                    'ok'                 => true,
+                    'winStart'           => $winStart,
+                    'winEnd'             => $winEnd,
+                    'savedCount'         => $savedCount,
+                    'debitCount'         => count($debitMap),
+                    'newWarehousesCount' => $newWhCount
                 ]);
                 exit;
             }

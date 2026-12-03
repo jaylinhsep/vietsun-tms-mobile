@@ -2732,6 +2732,7 @@
       if (pBox) pBox.style.display = 'block';
 
       let totalSynced = 0;
+      let totalNewWh = 0;
       const fetchedCycleEnds = new Set();
       try {
         for (let i = 0; i < windows.length; i++) {
@@ -2760,6 +2761,7 @@
           const data = await res.json();
           if (data.ok) {
             totalSynced += Number(data.savedCount || 0);
+            totalNewWh += Number(data.newWarehousesCount || 0);
           }
           // Cập nhật bảng hiển thị sau mỗi 2 đợt (hoặc đợt đầu/cuối) để giao diện mượt mà ngay cả khi đồng bộ 6 tháng (45 đợt)
           if (i === 0 || i === windows.length - 1 || (i + 1) % 2 === 0) {
@@ -2778,10 +2780,15 @@
           }
         }
 
-        if (pTitle) pTitle.textContent = `✅ Đã đồng bộ hoàn tất 100% (${totalSynced.toLocaleString('vi-VN')} booking từ ${syncFrom} ➔ ${syncTo}) vào MySQL Server!`;
+        if (totalNewWh > 0) {
+          await loadOverview();
+          renderKeToanVsTable();
+        }
+        const newWhNote = totalNewWh > 0 ? ` & tự động thêm ${totalNewWh} Kho mới vào Định danh Kho` : '';
+        if (pTitle) pTitle.textContent = `✅ Đã đồng bộ hoàn tất 100% (${totalSynced.toLocaleString('vi-VN')} booking từ ${syncFrom} ➔ ${syncTo}${newWhNote}) vào MySQL Server!`;
         if (pPct) pPct.textContent = '100%';
         if (pBar) pBar.style.width = '100%';
-        showToast(`✅ Đồng bộ hoàn tất ${totalSynced.toLocaleString('vi-VN')} booking từ TMS gốc vào MySQL!`, '#16a34a');
+        showToast(`✅ Đồng bộ hoàn tất ${totalSynced.toLocaleString('vi-VN')} booking${newWhNote}!`, '#16a34a');
       } catch (e) {
         showToast('Lỗi trong quá trình đồng bộ cuốn chiếu: ' + e.message, '#dc2626');
       } finally {
