@@ -1189,9 +1189,9 @@
         </div>
 
         <div style="background:#fffbeb; border:1px solid #fcd34d; border-radius:8px; padding:12px; margin-bottom:14px; font-size:12px; color:#92400e; line-height:1.5;">
-          📐 <strong>Quy tắc tính chuẩn Excel từ kỳ 25/08/2026 (Hàm <code>=INT(...)</code> — Triệt tiêu 100% lỗi lệch hàng đơn vị):</strong><br/>
-          • Bước 1: Lấy <strong>Giá chưa gồm VAT</strong> của kỳ trước nhân với hệ số biến động và lấy phần nguyên: <code>Giá_Chưa_VAT_Mới = INT(Giá_Chưa_VAT_Kỳ_Trước × (1 + % Điều_Chỉnh))</code><br/>
-          • Bước 2: Nhân tiếp <strong>8% VAT</strong> và lấy phần nguyên chuẩn Excel: <code>Giá_Chuẩn_Gồm_VAT = INT(Giá_Chưa_VAT_Mới × 1.08)</code><br/>
+          📐 <strong>Quy tắc tính chuẩn Excel từ kỳ 25/08/2026 (Chỉ lấy hàm <code>=INT(...)</code> cho cột Giá đã bao gồm VAT):</strong><br/>
+          • Bước 1: Lấy <strong>Giá chưa gồm VAT</strong> của kỳ trước nhân với hệ số biến động (giữ nguyên số thực): <code>Giá_Chưa_VAT_Mới = Giá_Chưa_VAT_Kỳ_Trước × (1 + % Điều_Chỉnh)</code><br/>
+          • Bước 2: Nhân tiếp <strong>8% VAT</strong> và chỉ lấy phần nguyên ở cột này: <code>Giá_Chuẩn_Gồm_VAT = INT(Giá_Chưa_VAT_Mới × 1.08)</code><br/>
           • Bước 3: Các Vendor khác lấy theo giá <strong>NHAT SON</strong> (hoặc đơn vị nguồn đã liên kết) sẽ <strong>tự động nhảy giá theo</strong> ngay khi điều chỉnh!
         </div>
 
@@ -1223,6 +1223,7 @@
       </div>
       <div class="modal-footer">
         <button class="btn btn-light" onclick="closePeriodModal()">Đóng</button>
+        <button class="btn btn-warning" onclick="recalculateAllPeriodsFromServer()" title="Tính lại bảng giá các kỳ (chỉ lấy hàm INT cho cột giá đã bao gồm VAT)">🔄 Tính Lại Bảng Giá (INT VAT)</button>
         <button class="btn btn-primary" onclick="submitCreateAdjustmentPeriod()">💾 Tạo Kỳ Mới & Lưu Bảng Giá Đã Điều Chỉnh</button>
       </div>
     </div>
@@ -1720,9 +1721,9 @@
         const vs = srcTbl['VIETSUN'] || {};
         const prevNoVat20 = Number(vs.c20_no_vat || (vs.c20 ? vs.c20 / 1.08 : 0));
         const prevVat20 = Number(vs.c20 || 0);
-        const newNoVat20 = Math.floor(prevNoVat20 * factor + 1e-9);
+        const newNoVat20 = prevNoVat20 * factor;
         const newVat20 = Math.floor(newNoVat20 * 1.08 + 1e-9);
-        return `• <strong>${rt.route_code} (${rt.dia_diem} - Cont 20')</strong>: Giá kỳ trước = <strong>${fmtMoney(prevVat20)}đ</strong> (Chưa VAT: <code>${fmtMoney(Math.floor(prevNoVat20 + 1e-9))}đ</code>) ➔ <code>INT(× ${pct >= 0 ? '+' : ''}${pct}%)</code> ra Chưa VAT mới = <code>${fmtMoney(newNoVat20)}đ</code> ➔ <code>INT(× 8% VAT)</code> = <strong style="color:#15803d; font-size:13px;">${fmtMoney(newVat20)} đ</strong>`;
+        return `• <strong>${rt.route_code} (${rt.dia_diem} - Cont 20')</strong>: Giá kỳ trước = <strong>${fmtMoney(prevVat20)}đ</strong> (Chưa VAT: <code>${fmtMoney(Math.round(prevNoVat20))}đ</code>) ➔ <code>× ${pct >= 0 ? '+' : ''}${pct}%</code> ra Chưa VAT mới = <code>${fmtMoney(Math.round(newNoVat20))}đ</code> ➔ <code>INT(× 8% VAT)</code> = <strong style="color:#15803d; font-size:13px;">${fmtMoney(newVat20)} đ</strong>`;
       };
 
       previewBox.innerHTML = `
@@ -1730,6 +1731,27 @@
         <div>${buildSampleLine(r1)}</div>
         <div style="margin-top:3px;">${buildSampleLine(r9)}</div>
       `;
+    }
+
+    async function recalculateAllPeriodsFromServer() {
+      try {
+        showToast('⏳ Đang tính lại toàn bộ bảng giá (chỉ lấy INT cho giá gồm VAT)...', '#0284c7');
+        const res = await fetch('/api/index.php?route=cuoc/recalculate-periods', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({})
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || 'Lỗi tính lại bảng giá');
+        showToast(data.message, '#16a34a');
+        await loadOverview();
+        if (document.getElementById('periodModal').classList.contains('show')) {
+          renderSavedPeriodsInModal();
+          updatePeriodFormulaPreview();
+        }
+      } catch (e) {
+        showToast('Lỗi tính lại bảng giá: ' + e.message, '#dc2626');
+      }
     }
 
     async function submitCreateAdjustmentPeriod() {
