@@ -6291,10 +6291,10 @@
       ctx.stroke();
     }
 
-    function getPklSealRuleLabel(po) {
+    function getPklSealRuleLabel(po, includeVietsun = true) {
       if (!po) return "";
       const vendor = (po.donViVcPo || "VIETSUN").toUpperCase().trim();
-      if (!vendor || vendor === "VIETSUN") return "";
+      if (!includeVietsun && (!vendor || vendor === "VIETSUN")) return "";
       const noiLayCont = decodeHtmlEntities(po.noiLayContPo || "")
         .toUpperCase()
         .replace(/[’'`]/g, "'")
@@ -6631,7 +6631,7 @@
         const file = new File([blob], fileName, { type: "application/pdf" });
 
         if (navigator.canShare && navigator.canShare({ files: [file] })) {
-          const sealLabel = getPklSealRuleLabel(currentPklPo);
+          const sealLabel = getPklSealRuleLabel(currentPklPo, false);
           const shareText = `Phiếu PKL hạ cảng xe ${currentPklPo?.soXePo || ""} - Cont ${currentPklPo?.soContPo || ""}${sealLabel ? " - " + sealLabel : ""}`;
           await navigator.share({
             files: [file],
