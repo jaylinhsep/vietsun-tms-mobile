@@ -532,6 +532,12 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
       background: #fffbf5;
     }
 
+    .po-card.type-X.pkl-printed {
+      border-left: 5px solid #16a34a;
+      background: #dcfce7;
+      border-color: #86efac;
+    }
+
     .po-card.type-N {
       border-left: 5px solid #16a34a;
       background: #ffffff;
@@ -4184,8 +4190,30 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
 
     function hidePklLogPopover() {
       const pop = document.getElementById("pklLogPopover");
-      if (pop) pop.style.display = "none";
+      if (pop) {
+        pop.style.display = "none";
+        pop.dataset.poId = "";
+      }
     }
+
+    function togglePklLogPopover(ev, idPo) {
+      if (ev) ev.stopPropagation();
+      const pop = document.getElementById("pklLogPopover");
+      if (pop && pop.style.display === "block" && pop.dataset.poId === String(idPo)) {
+        hidePklLogPopover();
+        return;
+      }
+      showPklLogPopover(ev, idPo);
+      const popAfter = document.getElementById("pklLogPopover");
+      if (popAfter) popAfter.dataset.poId = String(idPo);
+    }
+
+    document.addEventListener("click", function(e) {
+      const pop = document.getElementById("pklLogPopover");
+      if (pop && pop.style.display === "block" && !e.target.closest(".pkl-printed-badge")) {
+        hidePklLogPopover();
+      }
+    });
 
     initPklPrintLogsLocal();
     setTimeout(() => { loadPklPrintLogsFromServer(); }, 550);
@@ -5025,8 +5053,14 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
           ? (item.tinhXuatHangPo ? `<span class="badge" style="background:#e0f2fe;color:#0369a1;">🚢 ${item.tinhXuatHangPo}</span>` : "")
           : (item.cangDenPo ? `<span class="badge" style="background:#dcfce7;color:#15803d;">⚓ ${item.cangDenPo}</span>` : "");
 
+        const pklLogs = isXuat ? (pklPrintLogsMap[String(item.idPo)] || []) : [];
+        const isPklPrinted = isXuat && pklLogs.length > 0;
+        const pklPrintedBadgeHtml = isPklPrinted
+          ? `<span class="badge pkl-printed-badge" style="background:#bbf7d0;color:#15803d;border:1px solid #86efac;cursor:pointer;" onclick="togglePklLogPopover(event, '${item.idPo}')" title="Bấm xem lịch sử in PKL">🖨️ Đã in (${pklLogs.length})</span>`
+          : "";
+
         return `
-          <div class="po-card type-${item.xuatNhapPo} ${!hasTruck ? 'no-truck' : ''}" id="card-${item.idPo}">
+          <div class="po-card type-${item.xuatNhapPo} ${!hasTruck ? 'no-truck' : ''} ${isPklPrinted ? 'pkl-printed' : ''}" id="card-${item.idPo}">
             <div class="card-top">
               <div class="badges-left">
                 ${typeBadge}
@@ -5034,6 +5068,7 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
                 ${sizeBadge}
                 ${portBadgeHtml}
                 ${item.hinhThucKHopPo ? `<span class="badge" style="background:#f3e8ff;color:#7e22ce;">🔗 ${item.hinhThucKHopPo}</span>` : ""}
+                ${pklPrintedBadgeHtml}
               </div>
               <span class="po-id">#${item.idPo}</span>
             </div>
@@ -6851,15 +6886,15 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
         if (navigator.canShare && navigator.canShare({ files: [file] })) {
           const sealLabel = getPklSealRuleLabel(currentPklPo, false);
           const shareText = `Phiếu PKL hạ cảng xe ${currentPklPo?.soXePo || ""} - Cont ${currentPklPo?.soContPo || ""}${sealLabel ? " - " + sealLabel : ""}`;
+          if (currentPklPo && currentPklPo.idPo) {
+            recordPklPrintLogs([String(currentPklPo.idPo)], "SHARE");
+          }
           await navigator.share({
             files: [file],
             title: `Phiếu PKL ${currentPklPo?.soContPo || ""}`,
             text: shareText
           });
           showToast("Đã mở bảng chia sẻ PDF!", "success");
-          if (currentPklPo && currentPklPo.idPo) {
-            recordPklPrintLogs([String(currentPklPo.idPo)], "SHARE");
-          }
         } else {
           downloadPklPdf();
         }
