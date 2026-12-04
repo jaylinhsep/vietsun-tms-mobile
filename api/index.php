@@ -1740,7 +1740,7 @@ try {
     }
 
     $pdo = get_db();
-    $schemaFlag = sys_get_temp_dir() . '/vietsun_schema_v13.flag';
+    $schemaFlag = sys_get_temp_dir() . '/vietsun_schema_v14.flag';
     if (!file_exists($schemaFlag)) {
         ensure_schema($pdo);
     }
@@ -2154,6 +2154,22 @@ try {
     }
 
     // Lưu vết & Tra cứu lịch sử In Phiếu PKL Hàng Xuất (ai in, lúc nào)
+    if ($route === 'pkl_print_logs' || $route === 'api/pkl_print_logs' || $route === 'pkl_print_logs/record') {
+        $pklFlag = sys_get_temp_dir() . '/vietsun_pkl_schema_v1.flag';
+        if (!file_exists($pklFlag)) {
+            $pdo->exec("
+                CREATE TABLE IF NOT EXISTS `tms_pkl_print_logs` (
+                    `id` INT AUTO_INCREMENT PRIMARY KEY,
+                    `id_po` VARCHAR(32) NOT NULL,
+                    `printed_by` VARCHAR(100) NOT NULL DEFAULT '',
+                    `print_mode` VARCHAR(20) NOT NULL DEFAULT 'BULK',
+                    `printed_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    INDEX `idx_po_printed` (`id_po`, `printed_at`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            ");
+            @file_put_contents($pklFlag, '1');
+        }
+    }
     if ($route === 'pkl_print_logs' || $route === 'api/pkl_print_logs') {
         $stmt = $pdo->query("SELECT `id_po`, `printed_by`, `print_mode`, DATE_FORMAT(`printed_at`, '%d/%m/%Y %H:%i:%s') AS `printed_at_vn`, `printed_at` FROM `tms_pkl_print_logs` WHERE `printed_at` >= DATE_SUB(NOW(), INTERVAL 45 DAY) ORDER BY `id` DESC LIMIT 5000");
         $rows = $stmt->fetchAll();
