@@ -167,7 +167,7 @@ function validate_container_iso($contStr) {
 // - Nhiều xe có thể dùng chung SĐT tài xế
 // - Lưu thêm CCCD, GPLX
 function ensure_schema($pdo) {
-    $flagFile = sys_get_temp_dir() . '/vietsun_schema_v13.flag';
+    $flagFile = sys_get_temp_dir() . '/vietsun_schema_v14.flag';
     if (file_exists($flagFile)) {
         return;
     }
@@ -219,6 +219,16 @@ function ensure_schema($pdo) {
                 `is_checked` TINYINT(1) NULL DEFAULT NULL,
                 `note_po` VARCHAR(100) NULL DEFAULT NULL,
                 `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS `tms_pkl_print_logs` (
+                `id` INT AUTO_INCREMENT PRIMARY KEY,
+                `id_po` VARCHAR(32) NOT NULL,
+                `printed_by` VARCHAR(100) NOT NULL DEFAULT '',
+                `print_mode` VARCHAR(20) NOT NULL DEFAULT 'BULK',
+                `printed_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                INDEX `idx_po_printed` (`id_po`, `printed_at`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         ");
         $colNoteChk = $pdo->query("SHOW COLUMNS FROM `tms_tt_status` LIKE 'note_po'")->fetch();
@@ -2140,6 +2150,51 @@ try {
         $stmt = $pdo->prepare("DELETE FROM `tms_bb_templates` WHERE `id` = ?");
         $stmt->execute([$id]);
         echo json_encode(['ok' => true, 'id' => $id]);
+        exit;
+    }
+
+    // Lưu vết & Tra cứu lịch sử In Phiếu PKL Hàng Xuất (ai in, lúc nào)
+    if ($route === 'pkl_print_logs' || $route === 'api/pkl_print_logs') {
+        $stmt = $pdo->query("SELECT `id_po`, `printed_by`, `print_mode`, DATE_FORMAT(`printed_at`, '%d/%m/%Y %H:%i:%s') AS `printed_at_vn`, `printed_at` FROM `tms_pkl_print_logs` WHERE `printed_at` >= DATE_SUB(NOW(), INTERVAL 45 DAY) ORDER BY `id` DESC LIMIT 5000");
+        $rows = $stmt->fetchAll();
+        $logsMap = [];
+        foreach ($rows as $r) {
+            $pid = (string)$r['id_po'];
+            if (!isset($logsMap[$pid])) {
+                $logsMap[$pid] = [];
+            }
+            $logsMap[$pid][] = [
+                'printedBy' => $r['printed_by'],
+                'printMode' => $r['print_mode'],
+                'printedAt' => $r['printed_at_vn'] ?: $r['printed_at']
+            ];
+        }
+        echo json_encode(['ok' => true, 'logsMap' => $logsMap]);
+        exit;
+    }
+    if ($route === 'pkl_print_logs/record') {
+        $idPos = $jsonBody['idPos'] ?? [];
+        if (!is_array($idPos) || count($idPos) === 0) {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'error' => 'Danh sách idPos trống']);
+            exit;
+        }
+        $printedBy = trim((string)($jsonBody['printedBy'] ?? ''));
+        if ($printedBy === '') $printedBy = 'Admin';
+        $printMode = strtoupper(trim((string)($jsonBody['printMode'] ?? 'BULK')));
+        if ($printMode === '') $printMode = 'BULK';
+
+        $stmt = $pdo->prepare("INSERT INTO `tms_pkl_print_logs` (`id_po`, `printed_by`, `print_mode`, `printed_at`) VALUES (?, ?, ?, NOW())");
+        $count = 0;
+        foreach ($idPos as $pid) {
+            $cleanId = trim((string)$pid);
+            if ($cleanId !== '') {
+                $stmt->execute([$cleanId, $printedBy, $printMode]);
+                $count++;
+            }
+        }
+        $nowRow = $pdo->query("SELECT DATE_FORMAT(NOW(), '%d/%m/%Y %H:%i:%s') AS `now_vn`")->fetch();
+        echo json_encode(['ok' => true, 'count' => $count, 'printedAt' => $nowRow['now_vn'] ?? date('d/m/Y H:i:s')]);
         exit;
     }
 

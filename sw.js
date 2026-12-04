@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vietsun-tms-v44';
+const CACHE_NAME = 'vietsun-tms-v45';
 const ASSETS = [
   './',
   './index.html',

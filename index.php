@@ -1821,6 +1821,67 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
       background-color: #fed7aa !important;
     }
 
+    .pc-table tbody tr.pc-row-pkl-printed {
+      background-color: #dcfce7 !important;
+    }
+
+    .pc-table tbody tr.pc-row-pkl-printed:hover {
+      background-color: #bbf7d0 !important;
+    }
+
+    .pc-table tbody tr.pc-row-pkl-printed .pc-cell-cyan {
+      background-color: #d1fae5 !important;
+    }
+
+    #pklLogPopover {
+      position: fixed;
+      z-index: 99999;
+      display: none;
+      pointer-events: none;
+      background: #ffffff;
+      border: 1.5px solid #16a34a;
+      border-radius: 10px;
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.2);
+      padding: 8px 10px;
+      min-width: 300px;
+      max-width: 420px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    .pkl-log-pop-title {
+      font-size: 12px;
+      font-weight: 800;
+      color: #15803d;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #dcfce7;
+      padding-bottom: 4px;
+    }
+
+    .pkl-log-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+    }
+
+    .pkl-log-table th {
+      background: #f0fdf4;
+      color: #166534;
+      font-weight: 700;
+      text-align: left;
+      padding: 4px 6px;
+      border: 1px solid #bbf7d0;
+    }
+
+    .pkl-log-table td {
+      padding: 4px 6px;
+      border: 1px solid #e2e8f0;
+      color: #1e293b;
+      white-space: nowrap;
+    }
+
     .pc-table tbody tr.pc-row-nhap {
       background-color: #ffffff;
     }
@@ -3983,6 +4044,152 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
     initTtCheckedLocal();
     setTimeout(() => { loadTtStatusFromServer(false); }, 450);
 
+    let pklPrintLogsMap = {};
+
+    function initPklPrintLogsLocal() {
+      try {
+        const raw = localStorage.getItem("vs_pkl_print_logs_v1");
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === "object") {
+            pklPrintLogsMap = parsed;
+          }
+        }
+      } catch (_) {}
+    }
+
+    async function loadPklPrintLogsFromServer() {
+      try {
+        const resp = await fetch("/api/index.php?route=pkl_print_logs", { cache: "no-store" });
+        if (!resp.ok) return;
+        const data = await resp.json();
+        if (data && data.ok && data.logsMap && typeof data.logsMap === "object") {
+          pklPrintLogsMap = data.logsMap;
+          try {
+            localStorage.setItem("vs_pkl_print_logs_v1", JSON.stringify(pklPrintLogsMap));
+          } catch (_) {}
+          if (allShipments.length > 0 && state.xuatNhap === "X") {
+            renderShipmentList();
+          }
+        }
+      } catch (_) {}
+    }
+
+    function formatNowVnDateTime() {
+      const d = new Date();
+      const pad = n => String(n).padStart(2, "0");
+      return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    }
+
+    async function recordPklPrintLogs(idPos, printMode = "BULK") {
+      if (!Array.isArray(idPos) || idPos.length === 0) return;
+      const printedBy = (state.username || safeGetStorage("vs_username", "") || "Admin").trim();
+      const nowStr = formatNowVnDateTime();
+      const modeLabel = String(printMode || "BULK").toUpperCase();
+
+      idPos.forEach(pid => {
+        const key = String(pid);
+        if (!Array.isArray(pklPrintLogsMap[key])) {
+          pklPrintLogsMap[key] = [];
+        }
+        pklPrintLogsMap[key].unshift({
+          printedBy,
+          printMode: modeLabel,
+          printedAt: nowStr
+        });
+      });
+
+      try {
+        localStorage.setItem("vs_pkl_print_logs_v1", JSON.stringify(pklPrintLogsMap));
+      } catch (_) {}
+
+      if (allShipments.length > 0) {
+        renderShipmentList();
+      }
+
+      try {
+        await fetch("/api/index.php?route=pkl_print_logs/record", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ idPos: idPos.map(String), printedBy, printMode: modeLabel })
+        });
+      } catch (_) {}
+    }
+
+    function showPklLogPopover(ev, idPo) {
+      const logs = pklPrintLogsMap[String(idPo)];
+      if (!Array.isArray(logs) || logs.length === 0) return;
+
+      let pop = document.getElementById("pklLogPopover");
+      if (!pop) {
+        pop = document.createElement("div");
+        pop.id = "pklLogPopover";
+        document.body.appendChild(pop);
+      }
+
+      const modeTextMap = {
+        BULK: "In hàng loạt",
+        SINGLE: "In đơn lẻ",
+        PDF: "Tải PDF",
+        SHARE: "Chia sẻ Zalo"
+      };
+
+      const rowsHtml = logs.slice(0, 12).map((log, idx) => `
+        <tr>
+          <td style="text-align:center;font-weight:700;">${idx + 1}</td>
+          <td style="font-weight:700;color:#0f172a;">${escapeAttr(log.printedBy || "Admin")}</td>
+          <td style="color:#0369a1;font-weight:600;">${escapeAttr(log.printedAt || "")}</td>
+          <td style="color:#15803d;">${escapeAttr(modeTextMap[log.printMode] || log.printMode || "In PKL")}</td>
+        </tr>
+      `).join("");
+
+      const extraNote = logs.length > 12
+        ? `<div style="margin-top:4px;font-size:10px;color:#64748b;text-align:right;">...và ${logs.length - 12} lần in trước đó</div>`
+        : "";
+
+      pop.innerHTML = `
+        <div class="pkl-log-pop-title">
+          <span>🖨️ Lịch sử in PKL (#${escapeAttr(idPo)})</span>
+          <span style="background:#dcfce7;color:#166534;padding:1px 6px;border-radius:999px;font-size:10px;">${logs.length} lần</span>
+        </div>
+        <table class="pkl-log-table">
+          <thead>
+            <tr>
+              <th style="text-align:center;width:28px;">#</th>
+              <th>Tài khoản</th>
+              <th>Thời gian in</th>
+              <th>Hình thức</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+        ${extraNote}
+      `;
+
+      pop.style.display = "block";
+      const rect = ev.currentTarget ? ev.currentTarget.getBoundingClientRect() : { right: ev.clientX, top: ev.clientY, bottom: ev.clientY };
+      const popW = pop.offsetWidth || 320;
+      const popH = pop.offsetHeight || 120;
+      let left = rect.right + 8;
+      if (left + popW > window.innerWidth - 12) {
+        left = Math.max(12, window.innerWidth - popW - 12);
+      }
+      let top = rect.top - 4;
+      if (top + popH > window.innerHeight - 12) {
+        top = Math.max(12, window.innerHeight - popH - 12);
+      }
+      pop.style.left = left + "px";
+      pop.style.top = top + "px";
+    }
+
+    function hidePklLogPopover() {
+      const pop = document.getElementById("pklLogPopover");
+      if (pop) pop.style.display = "none";
+    }
+
+    initPklPrintLogsLocal();
+    setTimeout(() => { loadPklPrintLogsFromServer(); }, 550);
+
     let gpsMapsCache = { byPo: {}, byKho: {}, byAddr: {} };
 
     async function loadWarehouseGpsFromServer() {
@@ -4149,13 +4356,17 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
         const drvInfo = getDriverForPlate(item.soXePo);
         const drvTooltip = drvInfo ? `Tài xế: ${drvInfo.name} - SĐT: ${drvInfo.phone || ""}` : "";
         const cangDenVal = isXuat ? (item.tinhXuatHangPo || item.cangDenPo || "") : (item.cangDenPo || "");
-        const rowClass = isXuat ? "pc-row-xuat" : "pc-row-nhap";
+        const pklLogs = isXuat ? (pklPrintLogsMap[String(item.idPo)] || []) : [];
+        const isPklPrinted = isXuat && pklLogs.length > 0;
+        const rowClass = (isXuat ? "pc-row-xuat" : "pc-row-nhap") + (isPklPrinted ? " pc-row-pkl-printed" : "");
         const isItemChecked = !!(state.bulkSelectedIds && state.bulkSelectedIds.has(String(item.idPo)));
         const isTtChecked = !isXuat && ttCheckedPoSet.has(String(item.idPo));
 
         const actionColTd = isBulk ? `
-          <td style="text-align:center;padding:2px 3px !important;width:40px;background:#eff6ff;" onclick="event.stopPropagation()">
-            <input type="checkbox" class="chk-bulk-item" value="${item.idPo}" ${isItemChecked ? "checked" : ""} onchange="onToggleBulkItem('${item.idPo}', this.checked)" style="width:16px;height:16px;cursor:pointer;vertical-align:middle;" />
+          <td style="text-align:center;padding:2px 3px !important;width:40px;background:${isPklPrinted ? '#bbf7d0' : '#eff6ff'};position:relative;"
+              ${isPklPrinted ? `onmouseenter="showPklLogPopover(event, '${item.idPo}')" onmouseleave="hidePklLogPopover()"` : ""}
+              onclick="event.stopPropagation()">
+            <input type="checkbox" class="chk-bulk-item" value="${item.idPo}" ${isItemChecked ? "checked" : ""} onchange="onToggleBulkItem('${item.idPo}', this.checked)" style="width:16px;height:16px;cursor:pointer;vertical-align:middle;${isPklPrinted ? 'accent-color:#16a34a;' : ''}" />
           </td>
         ` : `
           <td style="text-align:center;padding:2px 3px !important;width:36px;">
@@ -6646,6 +6857,9 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
             text: shareText
           });
           showToast("Đã mở bảng chia sẻ PDF!", "success");
+          if (currentPklPo && currentPklPo.idPo) {
+            recordPklPrintLogs([String(currentPklPo.idPo)], "SHARE");
+          }
         } else {
           downloadPklPdf();
         }
@@ -6668,6 +6882,9 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 3000);
       showToast(`Đã tải file ${fileName}!`, "success");
+      if (currentPklPo && currentPklPo.idPo) {
+        recordPklPrintLogs([String(currentPklPo.idPo)], "PDF");
+      }
     }
 
     function printPklCanvas() {
@@ -6695,6 +6912,9 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
         </html>
       `);
       w.document.close();
+      if (currentPklPo && currentPklPo.idPo) {
+        recordPklPrintLogs([String(currentPklPo.idPo)], "SINGLE");
+      }
     }
 
     // =========================================================================
@@ -8434,6 +8654,9 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
 
       const docLabel = state.xuatNhap === "N" ? "Biên Bản (BB)" : "PKL";
       showToast(`Đã bật chế độ in ${docLabel} hàng loạt cho ${carrier} (${filteredShipments.length} lô)!`, "info");
+      if (state.xuatNhap === "X") {
+        loadPklPrintLogsFromServer();
+      }
     }
 
     function exitBulkPrintMode() {
@@ -8836,6 +9059,7 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
       w.document.open();
       w.document.write(printHtml);
       w.document.close();
+      recordPklPrintLogs(selectedPos.map(p => String(p.idPo)), "BULK");
     }
 
     // Đóng dropdown khi click ra ngoài
