@@ -6591,12 +6591,11 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
 
       // 1. Top-Right Red Fleet & Plate Header
       const sealLabel = getPklSealRuleLabel(po);
-      const sealRuleText = sealLabel ? ` (${sealLabel})` : "";
-      const headerFleetText = `${vendor}${plate ? " - " + plate : ""}${sealRuleText}`;
+      const headerFleetText = `${sealLabel ? sealLabel + " - " : ""}${vendor}${plate ? " - " + plate : ""}`;
       ctx.fillStyle = "#ea0000";
-      ctx.font = 'bold 36px "Times New Roman", Times, serif';
+      ctx.font = 'bold 54px "Times New Roman", Times, serif';
       ctx.textAlign = "right";
-      ctx.fillText(headerFleetText, 1580, 140, 1476);
+      ctx.fillText(headerFleetText, 1656, 74, 1620);
 
       // 2. Top-Left Vietsun Logo & Company Block
       if (vietsunLogoImg && vietsunLogoImg.complete && vietsunLogoImg.naturalWidth > 0) {
