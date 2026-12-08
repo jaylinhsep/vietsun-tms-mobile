@@ -5687,6 +5687,43 @@
     }
 
     let cachedWarehouseSuggestions = [];
+    let whServerSearchTimer = null;
+    let whServerSearchSeq = 0;
+
+    function renderWarehouseDropdownFromList(list, filterQ, curCust) {
+      const dropdown = document.getElementById("ac_khoNhanHangPo");
+      if (!dropdown) return;
+      cachedWarehouseSuggestions = list.slice(0, 35);
+      if (cachedWarehouseSuggestions.length === 0) {
+        dropdown.classList.remove("open");
+        return;
+      }
+
+      const custShort = curCust ? (curCust.length > 28 ? curCust.slice(0, 28) + "…" : curCust) : "Khách hàng";
+      dropdown.innerHTML = `
+        <div class="ac-header">
+          <span>🏭 Gợi ý Kho (${escapeAttr(custShort)} & Danh mục 4.300+ Kho)</span>
+          <span onclick="hideAllAutocomplete()" style="cursor:pointer;color:#2563eb;">Đóng ✕</span>
+        </div>
+        ${cachedWarehouseSuggestions.map((item, idx) => {
+          const isCustMatch = item.custCount > 0;
+          const badgeText = item.whCode
+            ? `📦 ${item.whCode}${item.gpsLink ? ' • 📍GPS' : ''}`
+            : (isCustMatch ? `★ ${item.custCount} chuyến KH này` : `${item.totalCount} chuyến`);
+          const locPreview = [item.tinh, item.diaChi].filter(Boolean).join(" • ");
+          return `
+            <div class="ac-item ${isCustMatch || item.whCode ? 'same-vendor' : ''}" style="flex-direction:column;align-items:stretch;gap:3px;padding:8px 12px;" onmousedown="event.preventDefault(); selectWarehouseSuggestion(${idx})">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <span style="font-size:13.5px;font-weight:700;color:#0f172a;">🏭 ${escapeAttr(item.name)}</span>
+                <span class="ac-sub ${isCustMatch || item.whCode ? 'match-vendor' : ''}" style="max-width:none;">${badgeText}</span>
+              </div>
+              ${locPreview ? `<div style="font-size:11px;font-weight:500;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">📍 ${escapeAttr(locPreview)}</div>` : ''}
+            </div>
+          `;
+        }).join("")}
+      `;
+      dropdown.classList.add("open");
+    }
 
     function showWarehouseSuggestions() {
       hideAllAutocomplete();
@@ -5790,36 +5827,49 @@
         return b.totalCount - a.totalCount;
       });
 
-      cachedWarehouseSuggestions = list.slice(0, 35);
-      if (cachedWarehouseSuggestions.length === 0) {
-        dropdown.classList.remove("open");
-        return;
-      }
+      renderWarehouseDropdownFromList(list, filterQ, curCust);
 
-      const custShort = curCust ? (curCust.length > 28 ? curCust.slice(0, 28) + "…" : curCust) : "Khách hàng";
-      dropdown.innerHTML = `
-        <div class="ac-header">
-          <span>🏭 Gợi ý Kho thường trả (${escapeAttr(custShort)})</span>
-          <span onclick="hideAllAutocomplete()" style="cursor:pointer;color:#2563eb;">Đóng ✕</span>
-        </div>
-        ${cachedWarehouseSuggestions.map((item, idx) => {
-          const isCustMatch = item.custCount > 0;
-          const badgeText = isCustMatch
-            ? `★ ${item.custCount} chuyến KH này`
-            : `${item.totalCount} chuyến`;
-          const locPreview = [item.tinh, item.diaChi].filter(Boolean).join(" • ");
-          return `
-            <div class="ac-item ${isCustMatch ? 'same-vendor' : ''}" style="flex-direction:column;align-items:stretch;gap:3px;padding:8px 12px;" onmousedown="event.preventDefault(); selectWarehouseSuggestion(${idx})">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                <span style="font-size:13.5px;font-weight:700;color:#0f172a;">🏭 ${escapeAttr(item.name)}</span>
-                <span class="ac-sub ${isCustMatch ? 'match-vendor' : ''}" style="max-width:none;">${badgeText}</span>
-              </div>
-              ${locPreview ? `<div style="font-size:11px;font-weight:500;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">📍 ${escapeAttr(locPreview)}</div>` : ''}
-            </div>
-          `;
-        }).join("")}
-      `;
-      dropdown.classList.add("open");
+      // Chiều /cuoc -> vietsun.site: Chỉ khi gõ từ 2 ký tự trở lên mới gọi API tìm tối đa 20 kho (~2KB, 0.002s) từ Danh mục Kho 4.300+ dòng
+      clearTimeout(whServerSearchTimer);
+      if (filterQ && filterQ.length >= 2) {
+        const mySeq = ++whServerSearchSeq;
+        whServerSearchTimer = setTimeout(async () => {
+          try {
+            const resp = await fetch(`/api/index.php?route=cuoc/search-warehouses&limit=20&q=${encodeURIComponent(filterQ)}`);
+            const data = await resp.json();
+            if (mySeq !== whServerSearchSeq || !data || !data.ok || !Array.isArray(data.warehouses)) return;
+
+            const existingKeys = new Set(list.map(x => `${toCleanUpperCode(x.name)}||${toCleanUpperCode(x.diaChi || "")}`));
+            const merged = [...list];
+            data.warehouses.forEach(w => {
+              const wName = (w.kho_name || "").trim();
+              if (!wName) return;
+              const key = `${toCleanUpperCode(wName)}||${toCleanUpperCode(w.dia_chi || "")}`;
+              if (existingKeys.has(key)) {
+                // Bổ sung whCode & gpsLink nếu đã có trong list
+                const hit = merged.find(m => `${toCleanUpperCode(m.name)}||${toCleanUpperCode(m.diaChi || "")}` === key);
+                if (hit) {
+                  if (!hit.whCode) hit.whCode = w.wh_code || "";
+                  if (!hit.gpsLink && w.gps_link) hit.gpsLink = w.gps_link;
+                }
+                return;
+              }
+              existingKeys.add(key);
+              merged.push({
+                name: wName,
+                custCount: 0,
+                sameXnCount: 0,
+                totalCount: Number(w.total_count || 1),
+                diaChi: (w.dia_chi || "").trim(),
+                tinh: (w.tinh_tms || "").trim(),
+                whCode: w.wh_code || "",
+                gpsLink: (w.gps_link || "").trim()
+              });
+            });
+            renderWarehouseDropdownFromList(merged, filterQ, curCust);
+          } catch (_) {}
+        }, 250);
+      }
     }
 
     function selectWarehouseSuggestion(idx) {
@@ -5849,6 +5899,11 @@
       if (item.diaChi && inpDiaChi && inpDiaChi.value.trim() !== item.diaChi) {
         inpDiaChi.value = item.diaChi;
         onFieldChanged("diaChiNhanPo");
+      }
+      const inpGps = document.getElementById("inp_gpsLink");
+      if (item.gpsLink && inpGps && !inpGps.value.trim()) {
+        inpGps.value = item.gpsLink;
+        updateGpsPreviewLink();
       }
 
       setTimeout(() => { isSelectingSuggestion = false; }, 300);
@@ -6117,6 +6172,27 @@
             thongtin: rawVal
           });
           currentEditingPo[fieldName] = rawVal;
+          // Chiều vietsun.site -> /cuoc: Nếu sửa Tên kho / Địa chỉ / Tỉnh, tự động đồng bộ kho đó sang Danh mục Kho (/cuoc)
+          if (fieldName === "khoNhanHangPo" || fieldName === "diaChiNhanPo" || fieldName === "tinhNhanPo") {
+            const kVal = (document.getElementById("inp_khoNhanHangPo")?.value || currentEditingPo.khoNhanHangPo || "").trim();
+            const dVal = (document.getElementById("inp_diaChiNhanPo")?.value || currentEditingPo.diaChiNhanPo || "").trim();
+            const tVal = (document.getElementById("inp_tinhNhanPo")?.value || currentEditingPo.tinhNhanPo || "").trim();
+            const gVal = (document.getElementById("inp_gpsLink")?.value || "").trim();
+            if (kVal || dVal) {
+              fetch("/api/index.php?route=cuoc/sync-one-warehouse", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  khoNhanHangPo: kVal,
+                  diaChiNhanPo: dVal,
+                  tinhNhanPo: tVal,
+                  tenKhachPo: currentEditingPo.tenKhachPo || "",
+                  xuatNhapPo: currentEditingPo.xuatNhapPo || "N",
+                  gpsLink: gVal
+                })
+              }).catch(() => {});
+            }
+          }
           if (fieldName === "notePo") {
             if (rawVal) tmsNotesMap[String(idPo)] = rawVal;
             else delete tmsNotesMap[String(idPo)];

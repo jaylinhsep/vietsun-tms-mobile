@@ -4132,6 +4132,32 @@ try {
             exit;
         }
 
+        // GET cuoc/search-warehouses: Tìm kiếm siêu nhẹ tối đa 20 kho từ tms_warehouses_2026 (~2KB, dùng cho ô gợi ý Kho bên vietsun.site)
+        if ($route === 'cuoc/search-warehouses') {
+            $q = trim((string)($_GET['q'] ?? ($jsonBody['q'] ?? '')));
+            $limit = max(1, min(30, (int)($_GET['limit'] ?? ($jsonBody['limit'] ?? 20))));
+            if ($q === '' || mb_strlen($q, 'UTF-8') < 1) {
+                echo json_encode(['ok' => true, 'warehouses' => []]);
+                exit;
+            }
+            $like = '%' . $q . '%';
+            $prefixLike = $q . '%';
+            $stSearch = $pdo->prepare("
+                SELECT `wh_code`, `kho_name`, `dia_chi`, `tinh_tms`, `customers`, `route_code`, `gps_link`, `total_count`
+                FROM `tms_warehouses_2026`
+                WHERE `kho_name` LIKE ? OR `dia_chi` LIKE ? OR `customers` LIKE ? OR `wh_code` LIKE ?
+                ORDER BY
+                    CASE WHEN `kho_name` LIKE ? THEN 0 ELSE 1 END ASC,
+                    `total_count` DESC,
+                    `wh_code` ASC
+                LIMIT $limit
+            ");
+            $stSearch->execute([$like, $like, $like, $like, $prefixLike]);
+            $rows = $stSearch->fetchAll();
+            echo json_encode(['ok' => true, 'warehouses' => $rows], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+
         // POST cuoc/delete-warehouse: Xóa 1 hoặc nhiều Mã Kho khỏi bảng định danh kho
         if ($route === 'cuoc/delete-warehouse') {
             $whCodes = $jsonBody['wh_codes'] ?? [];
@@ -4158,7 +4184,7 @@ try {
         // GET/POST cuoc/ketoan-vs & cuoc/ketoan-vs-sync:
         // - Cơ chế Cache MySQL (tms_ketoan_bookings_cache) + Slim Payload giúp mở tab Kế Toán VS trong < 0.2s (0s chờ TMS gốc, không bao giờ nghẽn cổ chai).
         // - Đồng bộ cuốn chiếu từng cửa sổ nhỏ (cuoc/ketoan-vs-sync) hoặc đồng bộ nhanh 7 ngày gần nhất (~2-3s).
-        if ($route === 'cuoc/ketoan-vs' || $route === 'cuoc/ketoan-vs-sync' || $route === 'cuoc/ketoan-vs-recent') {
+        if ($route === 'cuoc/ketoan-vs' || $route === 'cuoc/ketoan-vs-sync' || $route === 'cuoc/ketoan-vs-recent' || $route === 'cuoc/sync-one-warehouse') {
             $pdo->exec("
                 CREATE TABLE IF NOT EXISTS `tms_ketoan_bookings_cache` (
                     `id_po` VARCHAR(32) PRIMARY KEY,
@@ -4580,6 +4606,50 @@ try {
 
                 return $inserted;
             };
+
+            // ROUTE 0: POST cuoc/sync-one-warehouse — Đồng bộ tức thì 1 kho mới/sửa từ mục Địa chỉ trên vietsun.site sang tms_warehouses_2026
+            if ($route === 'cuoc/sync-one-warehouse') {
+                $khoName = trim((string)($jsonBody['khoNhanHangPo'] ?? ''));
+                $diaChi  = trim((string)($jsonBody['diaChiNhanPo']  ?? ''));
+                $tinh    = trim((string)($jsonBody['tinhNhanPo']    ?? ''));
+                $khach   = trim((string)($jsonBody['tenKhachPo']    ?? ''));
+                $xn      = trim((string)($jsonBody['xuatNhapPo']    ?? 'N'));
+                $gpsLink = trim((string)($jsonBody['gpsLink']       ?? ''));
+
+                if ($khoName === '' && $diaChi === '') {
+                    echo json_encode(['ok' => true, 'created' => 0]);
+                    exit;
+                }
+                $created = $syncNewWarehousesFromShipments($pdo, [[
+                    'khoNhanHangPo' => $khoName,
+                    'diaChiNhanPo'  => $diaChi,
+                    'tinhNhanPo'    => $tinh,
+                    'tenKhachPo'    => $khach,
+                    'xuatNhapPo'    => $xn
+                ]]);
+
+                // Nếu kho đã tồn tại từ trước nhưng chưa có địa chỉ/tỉnh hoặc có gpsLink mới -> bổ sung nhẹ nhàng
+                if ($created === 0 && ($diaChi !== '' || $tinh !== '' || $gpsLink !== '')) {
+                    $nk = to_clean_code($khoName);
+                    $na = to_clean_code($diaChi);
+                    $whAll = $pdo->query("SELECT wh_code, kho_name, dia_chi, tinh_tms, gps_link FROM tms_warehouses_2026")->fetchAll();
+                    foreach ($whAll as $wr) {
+                        $wk = to_clean_code($wr['kho_name'] ?? '');
+                        $wa = to_clean_code($wr['dia_chi'] ?? '');
+                        if (($nk !== '' && $wk === $nk && ($na === '' || $wa === '' || $wa === $na)) || ($na !== '' && strlen($na) > 8 && $wa === $na && $nk === '')) {
+                            $newDia  = ($wr['dia_chi'] ?? '') !== '' ? $wr['dia_chi'] : $diaChi;
+                            $newTinh = ($wr['tinh_tms'] ?? '') !== '' ? $wr['tinh_tms'] : $tinh;
+                            $newGps  = $gpsLink !== '' ? $gpsLink : ($wr['gps_link'] ?? '');
+                            $pdo->prepare("UPDATE tms_warehouses_2026 SET dia_chi = ?, tinh_tms = ?, gps_link = ? WHERE wh_code = ?")
+                                ->execute([$newDia, $newTinh, $newGps, $wr['wh_code']]);
+                            break;
+                        }
+                    }
+                }
+
+                echo json_encode(['ok' => true, 'created' => $created]);
+                exit;
+            }
 
             // ROUTE 1: POST/GET cuoc/ketoan-vs-sync — Đồng bộ cuốn chiếu 1 cửa sổ ngắn (VD: 5-7 ngày) từ TMS gốc vào MySQL Cache
             // Mỗi request chỉ gọi 1 lần index-ajax Nhập + 1 lần index-ajax Xuất -> chỉ mất ~2-3 giây, KHÔNG BAO GIỜ NGHẼN CỔ CHAI!
