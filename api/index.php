@@ -1773,8 +1773,10 @@ try {
     $loadGpsMaps = function($pdo) use ($ensureGpsSchema) {
         $ensureGpsSchema($pdo);
         $byPo = [];
+        $byKhoAddr = [];
         $byKho = [];
         $byAddr = [];
+        $khoAddrCounts = [];
         try {
             $stTrip = $pdo->query("SELECT id_po, gps_link FROM tms_trip_gps WHERE gps_link IS NOT NULL AND gps_link != ''");
             if ($stTrip) {
@@ -1786,20 +1788,36 @@ try {
             }
             $tbl = $pdo->query("SHOW TABLES LIKE 'tms_warehouses_2026'")->fetchColumn();
             if ($tbl) {
-                $stWh = $pdo->query("SELECT kho_name, dia_chi, gps_link FROM tms_warehouses_2026 WHERE gps_link IS NOT NULL AND gps_link != ''");
-                if ($stWh) {
-                    foreach ($stWh->fetchAll() as $w) {
-                        $lnk = trim((string)($w['gps_link'] ?? ''));
-                        if ($lnk === '') continue;
-                        $kCode = to_clean_code($w['kho_name'] ?? '');
-                        $aCode = to_clean_code($w['dia_chi'] ?? '');
-                        if ($kCode !== '' && !isset($byKho[$kCode])) $byKho[$kCode] = $lnk;
-                        if ($aCode !== '' && !isset($byAddr[$aCode])) $byAddr[$aCode] = $lnk;
+                // Đếm số địa chỉ khác nhau cho mỗi Tên kho để tránh gán nhầm byKho khi 1 công ty có nhiều chi nhánh/kho khác địa chỉ
+                $stAllWh = $pdo->query("SELECT kho_name, dia_chi, gps_link FROM tms_warehouses_2026");
+                $allWhRows = $stAllWh ? $stAllWh->fetchAll() : [];
+                foreach ($allWhRows as $w0) {
+                    $k0 = to_clean_code($w0['kho_name'] ?? '');
+                    $a0 = to_clean_code($w0['dia_chi'] ?? '');
+                    if ($k0 !== '' && $a0 !== '') {
+                        $khoAddrCounts[$k0][$a0] = true;
+                    }
+                }
+                foreach ($allWhRows as $w) {
+                    $lnk = trim((string)($w['gps_link'] ?? ''));
+                    if ($lnk === '') continue;
+                    $kCode = to_clean_code($w['kho_name'] ?? '');
+                    $aCode = to_clean_code($w['dia_chi'] ?? '');
+                    if ($kCode !== '' || $aCode !== '') {
+                        $kaKey = $kCode . '||' . $aCode;
+                        if (!isset($byKhoAddr[$kaKey])) $byKhoAddr[$kaKey] = $lnk;
+                    }
+                    if ($aCode !== '' && !isset($byAddr[$aCode])) {
+                        $byAddr[$aCode] = $lnk;
+                    }
+                    // Chỉ fallback theo Tên kho khi kho đó không có nhiều địa chỉ khác nhau
+                    if ($kCode !== '' && count($khoAddrCounts[$kCode] ?? []) <= 1 && !isset($byKho[$kCode])) {
+                        $byKho[$kCode] = $lnk;
                     }
                 }
             }
         } catch (Exception $e) {}
-        return ['byPo' => $byPo, 'byKho' => $byKho, 'byAddr' => $byAddr];
+        return ['byPo' => $byPo, 'byKhoAddr' => $byKhoAddr, 'byKho' => $byKho, 'byAddr' => $byAddr];
     };
 
     $attachGpsToTrips = function($pdo, &$trips) use ($loadGpsMaps) {
@@ -1809,7 +1827,11 @@ try {
             $pid = (string)($tr['idPo'] ?? '');
             $kCode = to_clean_code($tr['khoNhanHangPo'] ?? '');
             $aCode = to_clean_code($tr['diaChiNhanPo'] ?? '');
-            $lnk = $maps['byPo'][$pid] ?? ($maps['byKho'][$kCode] ?? ($maps['byAddr'][$aCode] ?? ''));
+            $kaKey = $kCode . '||' . $aCode;
+            $lnk = $maps['byPo'][$pid]
+                ?? ($maps['byKhoAddr'][$kaKey]
+                ?? (($aCode !== '' ? ($maps['byAddr'][$aCode] ?? null) : null)
+                ?? ($maps['byKho'][$kCode] ?? '')));
             $tr['_gpsLink'] = $lnk;
         }
         unset($tr);
@@ -1851,14 +1873,26 @@ try {
                 $kCodeTarget = to_clean_code($khoName);
                 $aCodeTarget = to_clean_code($diaChi);
                 $whRows = $pdo->query("SELECT wh_code, kho_name, dia_chi FROM tms_warehouses_2026")->fetchAll();
-                $matchedCodes = [];
+                $exactMatches = [];
+                $addrMatches = [];
+                $khoOnlyEmptyAddrMatches = [];
                 foreach ($whRows as $wr) {
                     $wk = to_clean_code($wr['kho_name'] ?? '');
                     $wa = to_clean_code($wr['dia_chi'] ?? '');
-                    if (($kCodeTarget !== '' && $wk === $kCodeTarget) || ($aCodeTarget !== '' && $wa === $aCodeTarget && $kCodeTarget === '')) {
-                        $matchedCodes[] = $wr['wh_code'];
+                    // 1. Khớp chính xác CẢ Tên kho và Địa chỉ
+                    if ($kCodeTarget !== '' && $aCodeTarget !== '' && $wk === $kCodeTarget && $wa === $aCodeTarget) {
+                        $exactMatches[] = $wr['wh_code'];
+                    } elseif ($aCodeTarget !== '' && strlen($aCodeTarget) > 8 && $wa === $aCodeTarget && ($kCodeTarget === '' || $wk === '' || $wk === $kCodeTarget)) {
+                        // 2. Khớp chính xác Địa chỉ (khi tên kho trống hoặc trùng)
+                        $addrMatches[] = $wr['wh_code'];
+                    } elseif ($kCodeTarget !== '' && $wk === $kCodeTarget && ($aCodeTarget === '' || $wa === '')) {
+                        // 3. Chỉ khớp theo Tên kho khi 1 trong 2 bên chưa có Địa chỉ (tuyệt đối không gán sang kho có địa chỉ khác)
+                        $khoOnlyEmptyAddrMatches[] = $wr['wh_code'];
                     }
                 }
+                $matchedCodes = !empty($exactMatches)
+                    ? $exactMatches
+                    : (!empty($addrMatches) ? $addrMatches : $khoOnlyEmptyAddrMatches);
                 if (!empty($matchedCodes)) {
                     $stUpWh = $pdo->prepare("UPDATE tms_warehouses_2026 SET gps_link = ? WHERE wh_code = ?");
                     foreach ($matchedCodes as $mc) {

@@ -4211,7 +4211,7 @@
     initPklPrintLogsLocal();
     setTimeout(() => { loadPklPrintLogsFromServer(); }, 550);
 
-    let gpsMapsCache = { byPo: {}, byKho: {}, byAddr: {} };
+    let gpsMapsCache = { byPo: {}, byKhoAddr: {}, byKho: {}, byAddr: {} };
 
     async function loadWarehouseGpsFromServer() {
       try {
@@ -4221,6 +4221,7 @@
         if (data && data.ok) {
           gpsMapsCache = {
             byPo: data.byPo || {},
+            byKhoAddr: data.byKhoAddr || {},
             byKho: data.byKho || {},
             byAddr: data.byAddr || {}
           };
@@ -4241,9 +4242,13 @@
       const pid = String(po.idPo || "");
       if (pid && gpsMapsCache.byPo[pid]) return gpsMapsCache.byPo[pid];
       const kCode = toCleanUpperCode(po.khoNhanHangPo || "");
-      if (kCode && gpsMapsCache.byKho[kCode]) return gpsMapsCache.byKho[kCode];
       const aCode = toCleanUpperCode(po.diaChiNhanPo || "");
+      const kaKey = `${kCode}||${aCode}`;
+      if ((kCode || aCode) && gpsMapsCache.byKhoAddr && gpsMapsCache.byKhoAddr[kaKey]) {
+        return gpsMapsCache.byKhoAddr[kaKey];
+      }
       if (aCode && gpsMapsCache.byAddr[aCode]) return gpsMapsCache.byAddr[aCode];
+      if (kCode && gpsMapsCache.byKho[kCode]) return gpsMapsCache.byKho[kCode];
       return "";
     }
 
