@@ -59,6 +59,73 @@
       background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
       color: #fff;
     }
+    .nav-links .btn-notify {
+      background: rgba(255,255,255,0.16);
+      border: 1px solid rgba(255,255,255,0.28);
+      color: #fff;
+    }
+    .nav-links .btn-notify.notify-on {
+      background: #16a34a;
+      border-color: #22c55e;
+      color: #fff;
+    }
+    .nav-links .btn-notify.notify-need {
+      background: #ea580c;
+      border-color: #fdba74;
+      color: #fff;
+      animation: notifyPulse 2s infinite;
+    }
+    .nav-links .btn-notify.notify-blocked {
+      background: rgba(220,38,38,0.45);
+      border-color: rgba(248,113,113,0.6);
+      color: #fecaca;
+    }
+    @keyframes notifyPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(234, 88, 12, 0.55); }
+      50% { box-shadow: 0 0 0 6px rgba(234, 88, 12, 0); }
+    }
+
+    /* BANNER THÔNG BÁO & CÀI ĐẶT APP TRÊN MOBILE */
+    .admin-notify-banner {
+      background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+      border-bottom: 1.5px solid #93c5fd;
+      padding: 10px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.04);
+    }
+    .toast-stack {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      z-index: 450;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-width: 380px;
+      width: calc(100vw - 32px);
+      pointer-events: none;
+    }
+    .toast-alert {
+      pointer-events: auto;
+      background: #0f172a;
+      color: #fff;
+      border-radius: 14px;
+      padding: 12px 14px;
+      border-left: 4px solid #f59e0b;
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.35);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      animation: toastSlideIn 0.22s ease-out;
+    }
+    .toast-alert.is-x40 { border-left-color: #ea580c; }
+    @keyframes toastSlideIn {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
 
     /* BANNER CÀI ĐẶT APP TRÊN MOBILE */
     .admin-install-banner {
@@ -364,6 +431,7 @@
       </div>
     </div>
     <div class="nav-links">
+      <button type="button" class="btn-notify notify-need" id="btnNotifyAdmin" onclick="handleNotifyButtonClick()">🔔 Bật Thông Báo</button>
       <button type="button" class="btn-install" id="btnInstallAdmin" onclick="handleInstallAdminApp()">📲 Cài App Admin</button>
       <a href="https://vietsun.site/vendor" id="linkVendorSite">🏢 Vendor</a>
       <a href="https://vietsun.site/driver" id="linkDriverSite">🚛 Tài Xế</a>
@@ -371,6 +439,21 @@
       <button onclick="logoutAdmin()" style="background:rgba(220,38,38,0.85);">🔒 Khóa</button>
     </div>
   </header>
+
+  <!-- BANNER MỜI BẬT THÔNG BÁO KHI CÓ YÊU CẦU MỚI -->
+  <div id="adminNotifyBanner" class="admin-notify-banner" style="display:none;">
+    <div style="display:flex;align-items:center;gap:10px;">
+      <span style="font-size:24px;flex-shrink:0;">🔔</span>
+      <div>
+        <div style="font-weight:800;font-size:13px;color:#1e3a8a;">Bật thông báo khi có yêu cầu duyệt từ Vendor / Tài xế</div>
+        <div style="font-size:11.5px;color:#475569;">Nhận cảnh báo nổi + âm thanh ngay lập tức kể cả khi thu nhỏ trình duyệt hoặc tắt màn hình PWA</div>
+      </div>
+    </div>
+    <div style="display:flex;gap:6px;align-items:center;">
+      <button type="button" class="btn-install-cta" style="background:#1d4ed8;" onclick="enableAdminNotifications()">Bật Ngay</button>
+      <button type="button" class="btn-install-close" onclick="dismissNotifyBanner()" title="Để sau">✕</button>
+    </div>
+  </div>
 
   <!-- BANNER CÀI ĐẶT NHANH TRÊN TRÌNH DUYỆT MOBILE -->
   <div id="adminInstallBanner" class="admin-install-banner" style="display:none;">
@@ -652,6 +735,38 @@
     </div>
   </div>
 
+  <!-- MODAL CÀI ĐẶT THÔNG BÁO ADMIN -->
+  <div class="modal-overlay" id="notifySettingsModal">
+    <div class="modal-box" style="max-width:430px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 style="margin:0;color:#1e3a8a;font-size:17px;font-weight:800;">🔔 Cài Đặt Thông Báo Duyệt TMS</h3>
+        <button class="btn btn-sm" style="background:#e2e8f0;font-weight:800;" onclick="closeModal('notifySettingsModal')">✕</button>
+      </div>
+      <p style="margin:0 0 12px;font-size:12.5px;color:#64748b;">Tự động cảnh báo khi Nhà xe (Vendor) hoặc Tài xế gửi/cập nhật số xe, số Cont, số Seal, nơi lấy rỗng.</p>
+
+      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px;margin-bottom:14px;">
+        <label style="display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer;font-weight:700;font-size:13px;color:#0f172a;">
+          <span>🖥️ Thông báo Trình duyệt / PWA (Popup hệ thống)</span>
+          <input type="checkbox" id="chkNotifyBrowser" onchange="toggleBrowserNotifySetting(this.checked)" style="width:18px;height:18px;accent-color:#16a34a;cursor:pointer;" />
+        </label>
+        <label style="display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer;font-weight:700;font-size:13px;color:#0f172a;border-top:1px dashed #cbd5e1;padding-top:10px;">
+          <span>🔊 Âm thanh cảnh báo (Ting-Ting khi có yêu cầu mới)</span>
+          <input type="checkbox" id="chkNotifySound" onchange="toggleSoundNotifySetting(this.checked)" style="width:18px;height:18px;accent-color:#16a34a;cursor:pointer;" />
+        </label>
+      </div>
+
+      <div id="notifyStatusBox" style="background:#f1f5f9;border-radius:10px;padding:10px 12px;font-size:12px;color:#334155;line-height:1.45;margin-bottom:14px;"></div>
+
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-primary" style="flex:1;justify-content:center;" onclick="sendTestAdminNotification()">🔔 Gửi thông báo thử ngay</button>
+        <button type="button" class="btn" style="background:#e2e8f0;color:#334155;" onclick="closeModal('notifySettingsModal')">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- STACK TOAST CẢNH BÁO REALTIME TRONG TRANG -->
+  <div id="vsAdminToastStack" class="toast-stack"></div>
+
   <script>
     // Tự động nhận diện nếu chạy trên subdomain (vd: admin.vietsun.site) thì gọi API về domain chính
     let API_BASE = '/api/index.php?route=';
@@ -664,6 +779,12 @@
     let allApprovals = [];
     let approvalStickFilter = 'ALL'; // 'ALL' | 'N' | 'X'
     let currentAdminLevel = localStorage.getItem('vs_admin_level') || 'super'; // 'super' (pass 69) | 'export_40' (pass 40)
+    let swRegistration = null;
+    let knownPendingKeys = null;
+    const pushNotifiedTags = new Map(); // tag -> timestamp (chống lặp thông báo giữa Web Push & Polling)
+    let adminAudioCtx = null;
+    let pollTickCounter = 0;
+    const BASE_DOC_TITLE = 'VS Admin - Quản Trị & Duyệt TMS';
 
     const VENDOR_NAME_NORMALIZE = {
       TUANHUNG: "TUAN HUNG",
@@ -955,11 +1076,493 @@
       }, extra);
     }
 
+    function unlockAdminAudio() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return null;
+        if (!adminAudioCtx) adminAudioCtx = new AudioCtx();
+        if (adminAudioCtx.state === 'suspended') {
+          adminAudioCtx.resume().catch(() => {});
+        }
+        return adminAudioCtx;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function playAdminNotifyChime() {
+      if (localStorage.getItem('vs_admin_sound_enabled') === '0') return;
+      try {
+        const ctx = unlockAdminAudio();
+        if (!ctx || ctx.state !== 'running') return;
+        const now = ctx.currentTime;
+        const notes = [880, 1174.66]; // A5 -> D6
+        notes.forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.12);
+          gain.gain.setValueAtTime(0.001, now + idx * 0.12);
+          gain.gain.exponentialRampToValueAtTime(0.16, now + idx * 0.12 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.12 + 0.28);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + idx * 0.12);
+          osc.stop(now + idx * 0.12 + 0.3);
+        });
+      } catch (_) {}
+    }
+
+    function urlBase64ToUint8Array(base64String) {
+      const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+      const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+      const rawData = atob(base64);
+      const outputArray = new Uint8Array(rawData.length);
+      for (let i = 0; i < rawData.length; ++i) {
+        outputArray[i] = rawData.charCodeAt(i);
+      }
+      return outputArray;
+    }
+
+    function isNotifyEnabledPref() {
+      return localStorage.getItem('vs_admin_notify_enabled') !== '0';
+    }
+
+    function isSoundEnabledPref() {
+      return localStorage.getItem('vs_admin_sound_enabled') !== '0';
+    }
+
+    function updateNotifyUI() {
+      const btn = document.getElementById('btnNotifyAdmin');
+      const banner = document.getElementById('adminNotifyBanner');
+      const hasNotifApi = ('Notification' in window);
+      const perm = hasNotifApi ? Notification.permission : 'unsupported';
+      const enabled = isNotifyEnabledPref();
+      const loggedIn = Boolean(localStorage.getItem('vs_admin_token'));
+
+      if (btn) {
+        btn.classList.remove('notify-on', 'notify-need', 'notify-blocked');
+        if (!hasNotifApi) {
+          btn.textContent = isSoundEnabledPref() ? '🔊 Âm báo: Bật' : '🔕 TB Âm thanh';
+        } else if (perm === 'denied') {
+          btn.classList.add('notify-blocked');
+          btn.textContent = '🔕 TB Bị Chặn';
+        } else if (perm === 'granted' && enabled) {
+          btn.classList.add('notify-on');
+          btn.textContent = '🔔 Đang Bật TB';
+        } else {
+          btn.classList.add('notify-need');
+          btn.textContent = '🔔 Bật Thông Báo';
+        }
+      }
+
+      if (banner) {
+        if (loggedIn && hasNotifApi && perm === 'default' && !sessionStorage.getItem('vs_admin_notify_banner_dismissed')) {
+          banner.style.display = 'flex';
+        } else {
+          banner.style.display = 'none';
+        }
+      }
+
+      const chkBrowser = document.getElementById('chkNotifyBrowser');
+      const chkSound = document.getElementById('chkNotifySound');
+      if (chkBrowser) chkBrowser.checked = (perm === 'granted' && enabled);
+      if (chkSound) chkSound.checked = isSoundEnabledPref();
+      refreshNotifyStatusBox();
+    }
+
+    async function refreshNotifyStatusBox() {
+      const box = document.getElementById('notifyStatusBox');
+      if (!box) return;
+      const hasNotif = ('Notification' in window);
+      const perm = hasNotif ? Notification.permission : 'unsupported';
+      let permLabel = 'Không hỗ trợ Notification API';
+      if (perm === 'granted') permLabel = '<b style="color:#16a34a;">Đã cấp quyền ✅</b>';
+      else if (perm === 'denied') permLabel = '<b style="color:#dc2626;">Đang bị chặn ❌</b> (Bấm biểu tượng ổ khóa 🔒 cạnh địa chỉ web ➔ Thông báo ➔ Cho phép)';
+      else if (perm === 'default') permLabel = '<b style="color:#d97706;">Chưa cấp quyền ⏳</b>';
+
+      let pushLabel = '<span style="color:#64748b;">Chỉ thông báo khi đang mở tab</span>';
+      try {
+        if ('PushManager' in window && swRegistration) {
+          const sub = await swRegistration.pushManager.getSubscription();
+          if (sub && isNotifyEnabledPref() && perm === 'granted') {
+            pushLabel = '<b style="color:#16a34a;">Đã kết nối Web Push (Nhận thông báo cả khi tắt tab / khóa máy) ✅</b>';
+          } else if (perm === 'granted' && isNotifyEnabledPref()) {
+            pushLabel = '<span style="color:#d97706;">Đang đồng bộ Web Push...</span>';
+          }
+        } else if (isIos && !isStandalone) {
+          pushLabel = '<span style="color:#d97706;">Trên iPhone: hãy "Thêm vào MH chính" để nhận thông báo đẩy nền</span>';
+        }
+      } catch (_) {}
+
+      box.innerHTML = `
+        <div>• <b>Quyền trình duyệt:</b> ${permLabel}</div>
+        <div style="margin-top:4px;">• <b>Đẩy nền (Web Push):</b> ${pushLabel}</div>
+        <div style="margin-top:4px;">• <b>Phạm vi tài khoản:</b> ${currentAdminLevel === 'export_40' ? 'Chỉ thông báo Cont Hàng Xuất 40"' : 'Toàn bộ yêu cầu Duyệt TMS (Nhập & Xuất)'}</div>
+      `;
+    }
+
+    function dismissNotifyBanner() {
+      const b = document.getElementById('adminNotifyBanner');
+      if (b) b.style.display = 'none';
+      sessionStorage.setItem('vs_admin_notify_banner_dismissed', '1');
+    }
+
+    function handleNotifyButtonClick() {
+      unlockAdminAudio();
+      if ('Notification' in window && Notification.permission === 'default') {
+        enableAdminNotifications();
+        return;
+      }
+      updateNotifyUI();
+      document.getElementById('notifySettingsModal')?.classList.add('open');
+    }
+
+    async function enableAdminNotifications() {
+      unlockAdminAudio();
+      localStorage.setItem('vs_admin_notify_enabled', '1');
+      if (!('Notification' in window)) {
+        updateNotifyUI();
+        showAdminToast({ title: '🔊 Đã bật âm thanh cảnh báo', body: 'Trình duyệt này không hỗ trợ Popup hệ thống, hệ thống sẽ cảnh báo bằng âm thanh & thẻ nổi.' });
+        return;
+      }
+      try {
+        let perm = Notification.permission;
+        if (perm === 'default') {
+          perm = await Notification.requestPermission();
+        }
+        if (perm === 'granted') {
+          await syncPushSubscription(true);
+          playAdminNotifyChime();
+          showAdminToast({
+            title: '✅ Đã bật thông báo VS Admin',
+            body: 'Bạn sẽ nhận thông báo ngay khi Vendor hoặc Tài xế gửi yêu cầu duyệt mới.'
+          });
+        } else if (perm === 'denied') {
+          updateNotifyUI();
+          document.getElementById('notifySettingsModal')?.classList.add('open');
+        }
+      } catch (err) {
+        console.warn('Enable notifications error:', err);
+      }
+      updateNotifyUI();
+    }
+
+    async function disableAdminNotifications() {
+      localStorage.setItem('vs_admin_notify_enabled', '0');
+      try {
+        if (swRegistration && swRegistration.pushManager) {
+          const sub = await swRegistration.pushManager.getSubscription();
+          if (sub) {
+            await fetch(`${API_BASE}/admin/push-unsubscribe`, {
+              method: 'POST',
+              headers: getAdminHeaders(),
+              body: JSON.stringify({ endpoint: sub.endpoint })
+            }).catch(() => {});
+          }
+        }
+      } catch (_) {}
+      updateNotifyUI();
+    }
+
+    async function toggleBrowserNotifySetting(checked) {
+      if (checked) {
+        await enableAdminNotifications();
+      } else {
+        await disableAdminNotifications();
+      }
+    }
+
+    function toggleSoundNotifySetting(checked) {
+      localStorage.setItem('vs_admin_sound_enabled', checked ? '1' : '0');
+      if (checked) {
+        unlockAdminAudio();
+        playAdminNotifyChime();
+      }
+      updateNotifyUI();
+    }
+
+    async function syncPushSubscription(showStatusOnError = false) {
+      if (!localStorage.getItem('vs_admin_token')) return;
+      if (!('Notification' in window) || Notification.permission !== 'granted' || !isNotifyEnabledPref()) return;
+      if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+
+      try {
+        const reg = swRegistration || await navigator.serviceWorker.ready;
+        swRegistration = reg;
+        if (!reg || !reg.pushManager) return;
+
+        const cfgRes = await fetch(`${API_BASE}/admin/push-config`, { headers: getAdminHeaders() });
+        const cfg = await cfgRes.json();
+        if (!cfg || !cfg.ok || !cfg.supported || !cfg.publicKey) return;
+
+        let sub = await reg.pushManager.getSubscription();
+        if (!sub) {
+          sub = await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(cfg.publicKey)
+          });
+        }
+        const rawSub = sub.toJSON();
+        if (!rawSub || !rawSub.endpoint || !rawSub.keys) return;
+
+        await fetch(`${API_BASE}/admin/push-subscribe`, {
+          method: 'POST',
+          headers: getAdminHeaders(),
+          body: JSON.stringify({
+            endpoint: rawSub.endpoint,
+            p256dh: rawSub.keys.p256dh,
+            auth: rawSub.keys.auth,
+            deviceLabel: navigator.userAgent
+          })
+        });
+        refreshNotifyStatusBox();
+      } catch (err) {
+        if (showStatusOnError) console.warn('Push subscribe failed:', err);
+      }
+    }
+
+    async function showSystemNotification(title, body, data = {}) {
+      if (!('Notification' in window) || Notification.permission !== 'granted' || !isNotifyEnabledPref()) return;
+      const tag = data.tag || ('vs-admin-' + Date.now());
+      const nowMs = Date.now();
+      if (pushNotifiedTags.has(tag) && nowMs - pushNotifiedTags.get(tag) < 60000) {
+        return;
+      }
+      pushNotifiedTags.set(tag, nowMs);
+
+      const options = {
+        body,
+        icon: 'icon.svg',
+        badge: 'icon.svg',
+        tag,
+        renotify: true,
+        data
+      };
+
+      try {
+        const reg = swRegistration || (navigator.serviceWorker ? await navigator.serviceWorker.ready : null);
+        if (reg && reg.showNotification) {
+          await reg.showNotification(title, options);
+          return;
+        }
+      } catch (_) {}
+
+      try {
+        const n = new Notification(title, options);
+        n.onclick = () => {
+          window.focus();
+          if (data.isExport40) openExport40ApprovalsView();
+          else openMainApprovalsView();
+          n.close();
+        };
+      } catch (_) {}
+    }
+
+    async function sendTestAdminNotification() {
+      unlockAdminAudio();
+      playAdminNotifyChime();
+      showAdminToast({
+        title: '🔔 Thông báo thử nghiệm',
+        body: 'Cảnh báo trực quan & âm thanh đang hoạt động tốt!',
+        isExport40: currentAdminLevel === 'export_40'
+      });
+
+      if (!('Notification' in window) || Notification.permission !== 'granted') {
+        await enableAdminNotifications();
+        return;
+      }
+
+      let pushSent = false;
+      try {
+        if (swRegistration && swRegistration.pushManager) {
+          await syncPushSubscription(false);
+          const sub = await swRegistration.pushManager.getSubscription();
+          if (sub) {
+            const res = await fetch(`${API_BASE}/admin/push-test`, {
+              method: 'POST',
+              headers: getAdminHeaders(),
+              body: JSON.stringify({ endpoint: sub.endpoint })
+            });
+            const d = await res.json();
+            if (d && d.ok && d.result && d.result.sent > 0) {
+              pushSent = true;
+            }
+          }
+        }
+      } catch (_) {}
+
+      if (!pushSent) {
+        await showSystemNotification(
+          '🔔 Thử thông báo VS Admin',
+          'Thông báo hệ thống đang bật! Bạn sẽ nhận cảnh báo ngay khi có yêu cầu duyệt từ Vendor / Tài xế.',
+          { tag: 'vs-admin-local-test-' + Date.now(), isExport40: currentAdminLevel === 'export_40' }
+        );
+      }
+      refreshNotifyStatusBox();
+    }
+
+    function showAdminToast({ title, body, isExport40 = false }) {
+      const stack = document.getElementById('vsAdminToastStack');
+      if (!stack) return;
+      const el = document.createElement('div');
+      el.className = 'toast-alert' + (isExport40 ? ' is-x40' : '');
+      const safeTitle = String(title || '').replace(/</g, '&lt;');
+      const safeBody = String(body || '').replace(/</g, '&lt;').replace(/\n/g, '<br>');
+      el.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+          <div style="font-weight:800;font-size:13px;color:${isExport40 ? '#fdba74' : '#fde047'};">${safeTitle}</div>
+          <button type="button" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-weight:800;font-size:14px;padding:0;line-height:1;" onclick="this.closest('.toast-alert').remove()">✕</button>
+        </div>
+        <div style="font-size:12px;color:#e2e8f0;line-height:1.4;">${safeBody}</div>
+        <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:2px;">
+          <button type="button" style="background:${isExport40 ? '#ea580c' : '#2563eb'};color:#fff;border:none;border-radius:6px;padding:4px 10px;font-size:11.5px;font-weight:800;cursor:pointer;">Xem ngay</button>
+        </div>
+      `;
+      el.querySelector('button:last-child').onclick = () => {
+        if (isExport40) openExport40ApprovalsView();
+        else openMainApprovalsView();
+        el.remove();
+      };
+      stack.prepend(el);
+      while (stack.children.length > 4) {
+        stack.lastElementChild.remove();
+      }
+      setTimeout(() => {
+        if (el.parentNode) el.remove();
+      }, 9000);
+    }
+
+    function updateDocumentPendingBadge(mainPendingCount, x40PendingCount) {
+      const totalForRole = (currentAdminLevel === 'export_40')
+        ? x40PendingCount
+        : (mainPendingCount + x40PendingCount);
+      document.title = totalForRole > 0
+        ? `(${totalForRole}) 🔔 ${BASE_DOC_TITLE}`
+        : BASE_DOC_TITLE;
+      try {
+        if (totalForRole > 0 && navigator.setAppBadge) {
+          navigator.setAppBadge(totalForRole);
+        } else if (navigator.clearAppBadge) {
+          navigator.clearAppBadge();
+        }
+      } catch (_) {}
+    }
+
+    function summarizeApprovalForNotify(r) {
+      const roleText = r.actor_role === 'VENDOR' ? 'VENDOR' : 'TÀI XẾ';
+      const isX40 = isExport40Row(r);
+      const typeText = r.xuat_nhap === 'X' ? (isX40 ? 'XUẤT 40"' : 'XUẤT 20"') : 'NHẬP';
+      const actor = r.actor_role === 'VENDOR' ? normalizeVendorNameClient(r.actor_name) : r.actor_name;
+      const changes = r.changes || {};
+      const snippets = [];
+      Object.keys(changes).forEach(fk => {
+        const nv = String((changes[fk] && changes[fk].new) || '').trim();
+        if (nv) snippets.push(`${FIELD_LABELS[fk] || fk}: ${nv}`);
+      });
+      const title = isX40
+        ? `📦 Duyệt Xuất 40" (${roleText})`
+        : `🔔 Yêu cầu duyệt ${typeText} (${roleText})`;
+      const line1 = `${actor || '--'} • #${r.id_po}${r.trip_date ? ' (' + r.trip_date + ')' : ''}`;
+      const line2 = `${r.khach_kho || ''}${snippets.length ? ' • ' + snippets.slice(0, 3).join(', ') : ''}`.replace(/^\s*•\s*/, '');
+      return {
+        title,
+        body: line2 ? `${line1}\n${line2}` : line1,
+        isExport40: isX40,
+        tag: `vs-approval-${r.id}`
+      };
+    }
+
+    function processIncomingApprovals(approvalsList) {
+      const pendingRows = (approvalsList || []).filter(r => {
+        if (r.status !== 'PENDING') return false;
+        if (currentAdminLevel === 'export_40' && !isExport40Row(r)) return false;
+        return true;
+      });
+      const currentKeys = new Set(pendingRows.map(r => `${r.id}_${r.created_at || ''}`));
+
+      if (knownPendingKeys === null) {
+        knownPendingKeys = currentKeys;
+        return;
+      }
+
+      const newlyArrived = pendingRows.filter(r => !knownPendingKeys.has(`${r.id}_${r.created_at || ''}`));
+      knownPendingKeys = currentKeys;
+
+      if (newlyArrived.length > 0) {
+        playAdminNotifyChime();
+        newlyArrived.slice(0, 3).forEach(r => {
+          const info = summarizeApprovalForNotify(r);
+          showAdminToast(info);
+          showSystemNotification(info.title, info.body, {
+            tag: info.tag,
+            approvalId: r.id,
+            isExport40: info.isExport40
+          });
+        });
+        if (newlyArrived.length > 3) {
+          showSystemNotification(
+            `🔔 Có ${newlyArrived.length} yêu cầu duyệt mới`,
+            'Mở VS Admin để kiểm duyệt và đẩy lên TMS.',
+            { tag: 'vs-approval-batch-' + Date.now(), isExport40: currentAdminLevel === 'export_40' }
+          );
+        }
+      }
+    }
+
+    function applyApprovalsPayload(pendingApprovals) {
+      allApprovals = pendingApprovals || [];
+      const mainPendingCount = allApprovals.filter(r => r.status === 'PENDING' && !isExport40Row(r)).length;
+      const x40PendingCount = allApprovals.filter(r => r.status === 'PENDING' && isExport40Row(r)).length;
+
+      const statMainEl = document.getElementById('statPendingCount');
+      const tabMainEl = document.getElementById('tabPendingCount');
+      const statX40El = document.getElementById('statExport40PendingCount');
+      const tabX40El = document.getElementById('tabExport40Count');
+
+      if (statMainEl) statMainEl.textContent = mainPendingCount;
+      if (tabMainEl) tabMainEl.textContent = mainPendingCount;
+      if (statX40El) statX40El.textContent = x40PendingCount;
+      if (tabX40El) tabX40El.textContent = x40PendingCount;
+
+      updateDocumentPendingBadge(mainPendingCount, x40PendingCount);
+      processIncomingApprovals(allApprovals);
+      renderApprovals();
+    }
+
     window.addEventListener('DOMContentLoaded', () => {
-      // Đăng ký Service Worker cho Admin PWA
+      // Mở khóa Web Audio trên thao tác đầu tiên của người dùng
+      document.addEventListener('pointerdown', () => unlockAdminAudio(), { once: true });
+
+      // Xử lý tham số URL khi mở từ thông báo
+      const urlParams = new URLSearchParams(window.location.search);
+      const reqView = urlParams.get('view');
+      if (reqView === 'x40') approvalStickFilter = 'X40';
+      else if (reqView === 'main' && currentAdminLevel !== 'export_40') approvalStickFilter = 'ALL';
+
+      // Đăng ký Service Worker cho Admin PWA & lắng nghe message Web Push
       if ('serviceWorker' in navigator) {
-        const swPath = window.location.pathname.includes('/admin') ? '/admin/sw.js?v=4' : 'sw.js?v=4';
-        navigator.serviceWorker.register(swPath).catch(() => {});
+        const swPath = window.location.pathname.includes('/admin') ? '/admin/sw.js?v=5' : 'sw.js?v=5';
+        navigator.serviceWorker.register(swPath).then((reg) => {
+          swRegistration = reg;
+          syncPushSubscription(false);
+          updateNotifyUI();
+        }).catch(() => {});
+
+        navigator.serviceWorker.addEventListener('message', (event) => {
+          const msg = event.data || {};
+          if (msg.type === 'VS_PUSH_RECEIVED' && msg.payload) {
+            const p = msg.payload;
+            if (p.tag) pushNotifiedTags.set(p.tag, Date.now());
+            playAdminNotifyChime();
+            showAdminToast({ title: p.title, body: p.body, isExport40: Boolean(p.isExport40) });
+            pollPendingApprovals();
+          } else if (msg.type === 'VS_NOTIFICATION_CLICK' && msg.data) {
+            if (msg.data.isExport40) openExport40ApprovalsView();
+            else openMainApprovalsView();
+            pollPendingApprovals();
+          }
+        });
       }
 
       // Kiểm tra nếu đang mở trong app standalone
@@ -977,15 +1580,53 @@
       if (token) {
         document.getElementById('adminLoginOverlay').style.display = 'none';
         applyAdminRoleUI();
+        updateNotifyUI();
         loadOverview();
+        syncPushSubscription(false);
+      } else {
+        updateNotifyUI();
       }
-      // Tự động kiểm tra yêu cầu mới mỗi 15 giây khi đã đăng nhập
+
+      // Kiểm tra nhanh yêu cầu duyệt mới mỗi 8 giây (nhẹ hơn overview), và tải lại overview đầy đủ mỗi 64 giây
       setInterval(() => {
-        if (localStorage.getItem('vs_admin_token')) {
+        if (!localStorage.getItem('vs_admin_token')) return;
+        pollTickCounter++;
+        if (pollTickCounter % 8 === 0) {
           loadOverview();
+        } else {
+          pollPendingApprovals();
         }
-      }, 15000);
+      }, 8000);
+
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && localStorage.getItem('vs_admin_token')) {
+          pollPendingApprovals();
+        }
+      });
     });
+
+    async function pollPendingApprovals() {
+      if (!localStorage.getItem('vs_admin_token')) return;
+      try {
+        const res = await fetch(`${API_BASE}/admin/pending-approvals`, {
+          headers: getAdminHeaders()
+        });
+        if (res.status === 401 || res.status === 403) {
+          logoutAdmin();
+          return;
+        }
+        const data = await res.json();
+        if (!localStorage.getItem('vs_admin_token')) return;
+        if (data && data.ok) {
+          if (data.adminLevel && data.adminLevel !== currentAdminLevel) {
+            currentAdminLevel = data.adminLevel;
+            localStorage.setItem('vs_admin_level', currentAdminLevel);
+            applyAdminRoleUI();
+          }
+          applyApprovalsPayload(data.pendingApprovals || []);
+        }
+      } catch (err) {}
+    }
 
     async function handleAdminLogin(e) {
       e.preventDefault();
@@ -1007,18 +1648,37 @@
         localStorage.setItem('vs_admin_token', data.token);
         localStorage.setItem('vs_admin_level', data.adminLevel || (password === '40' ? 'export_40' : 'super'));
         currentAdminLevel = data.adminLevel || (password === '40' ? 'export_40' : 'super');
+        knownPendingKeys = null;
         applyAdminRoleUI();
+        updateNotifyUI();
         document.getElementById('adminLoginOverlay').style.display = 'none';
         loadOverview();
+        syncPushSubscription(false);
       } catch (err) {
         errEl.textContent = 'Lỗi kết nối máy chủ!';
         errEl.style.display = 'block';
       }
     }
 
-    function logoutAdmin() {
+    async function logoutAdmin() {
+      try {
+        if (swRegistration && swRegistration.pushManager) {
+          const sub = await swRegistration.pushManager.getSubscription();
+          if (sub) {
+            await fetch(`${API_BASE}/admin/push-unsubscribe`, {
+              method: 'POST',
+              headers: getAdminHeaders(),
+              body: JSON.stringify({ endpoint: sub.endpoint })
+            }).catch(() => {});
+          }
+        }
+      } catch (_) {}
+      knownPendingKeys = null;
       localStorage.removeItem('vs_admin_token');
       localStorage.removeItem('vs_admin_level');
+      document.title = BASE_DOC_TITLE;
+      try { if (navigator.clearAppBadge) navigator.clearAppBadge(); } catch (_) {}
+      updateNotifyUI();
       document.getElementById('adminPassInput').value = '';
       document.getElementById('adminLoginOverlay').style.display = 'flex';
     }
@@ -1052,26 +1712,11 @@
           }
           allVendors = (data.vendors || []).filter(v => (v.vendor_code || '').toUpperCase() !== 'VIETSUN');
           allDrivers = (data.drivers || []).filter(d => (d.vendor_code || '').toUpperCase() !== 'VIETSUN');
-          allApprovals = data.pendingApprovals || [];
-
-          // Tách riêng số lượng chờ duyệt Main View (Nhập 20", Nhập 40", Xuất 20") và Xuất 40"
-          const mainPendingCount = allApprovals.filter(r => r.status === 'PENDING' && !isExport40Row(r)).length;
-          const x40PendingCount = allApprovals.filter(r => r.status === 'PENDING' && isExport40Row(r)).length;
-
-          const statMainEl = document.getElementById('statPendingCount');
-          const tabMainEl = document.getElementById('tabPendingCount');
-          const statX40El = document.getElementById('statExport40PendingCount');
-          const tabX40El = document.getElementById('tabExport40Count');
-
-          if (statMainEl) statMainEl.textContent = mainPendingCount;
-          if (tabMainEl) tabMainEl.textContent = mainPendingCount;
-          if (statX40El) statX40El.textContent = x40PendingCount;
-          if (tabX40El) tabX40El.textContent = x40PendingCount;
 
           document.getElementById('statVendorCount').textContent = allVendors.length;
           document.getElementById('statDriverCount').textContent = allDrivers.length;
           populateVendorDropdowns();
-          renderApprovals();
+          applyApprovalsPayload(data.pendingApprovals || []);
           renderVendors();
           renderDrivers();
         }

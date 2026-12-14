@@ -1499,6 +1499,258 @@ function fetch_vietsun_shipments($targetDate = null, $forceRefresh = false, $inc
     return array_values($merged);
 }
 
+// ============================================================================
+// WEB PUSH NOTIFICATIONS CHO ADMIN.VIETSUN.SITE (VAPID ES256 + RFC 8291)
+// ============================================================================
+function ensure_push_schema($pdo) {
+    $flagFile = sys_get_temp_dir() . '/vietsun_push_schema_v1.flag';
+    if (file_exists($flagFile)) {
+        return;
+    }
+    try {
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS `tms_app_settings` (
+                `setting_key` VARCHAR(64) PRIMARY KEY,
+                `setting_val` MEDIUMTEXT NOT NULL,
+                `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS `admin_push_subscriptions` (
+                `id` INT AUTO_INCREMENT PRIMARY KEY,
+                `endpoint` TEXT NOT NULL,
+                `endpoint_hash` CHAR(64) NOT NULL UNIQUE,
+                `p256dh` VARCHAR(255) NOT NULL,
+                `auth_secret` VARCHAR(255) NOT NULL,
+                `admin_level` VARCHAR(20) NOT NULL DEFAULT 'super',
+                `device_label` VARCHAR(120) NOT NULL DEFAULT '',
+                `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                INDEX `idx_admin_level` (`admin_level`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+        @file_put_contents($flagFile, '1');
+    } catch (Exception $e) {}
+}
+
+function wp_b64u_encode($data) {
+    return rtrim(strtr(base64_encode($data), '+/', '-_'), '=');
+}
+
+function wp_b64u_decode($str) {
+    $b64 = strtr((string)$str, '-_', '+/');
+    $pad = strlen($b64) % 4;
+    if ($pad) $b64 .= str_repeat('=', 4 - $pad);
+    return base64_decode($b64);
+}
+
+function wp_pad32($bin) {
+    $len = strlen($bin);
+    if ($len === 32) return $bin;
+    if ($len > 32) return substr($bin, -32);
+    return str_pad($bin, 32, "\x00", STR_PAD_LEFT);
+}
+
+function webpush_is_supported() {
+    return function_exists('openssl_pkey_new')
+        && function_exists('openssl_pkey_derive')
+        && function_exists('openssl_sign')
+        && function_exists('openssl_encrypt')
+        && function_exists('curl_multi_init');
+}
+
+function get_or_create_vapid_keys($pdo) {
+    ensure_push_schema($pdo);
+    try {
+        $st = $pdo->query("SELECT setting_key, setting_val FROM tms_app_settings WHERE setting_key IN ('vapid_public_b64u', 'vapid_private_pem')");
+        $rows = $st ? $st->fetchAll(PDO::FETCH_KEY_PAIR) : [];
+        if (!empty($rows['vapid_public_b64u']) && !empty($rows['vapid_private_pem'])) {
+            return [
+                'publicKey'  => $rows['vapid_public_b64u'],
+                'privatePem' => $rows['vapid_private_pem']
+            ];
+        }
+        if (!webpush_is_supported()) {
+            return null;
+        }
+        $res = @openssl_pkey_new([
+            'curve_name'       => 'prime256v1',
+            'private_key_type' => OPENSSL_KEYTYPE_EC
+        ]);
+        if (!$res) return null;
+        $privPem = '';
+        if (!@openssl_pkey_export($res, $privPem) || !$privPem) return null;
+        $details = @openssl_pkey_get_details($res);
+        if (!$details || empty($details['ec']['x']) || empty($details['ec']['y'])) return null;
+        $rawPub = "\x04" . wp_pad32($details['ec']['x']) . wp_pad32($details['ec']['y']);
+        $pubB64u = wp_b64u_encode($rawPub);
+
+        $stIns = $pdo->prepare("INSERT INTO tms_app_settings (setting_key, setting_val) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_val = VALUES(setting_val)");
+        $stIns->execute(['vapid_public_b64u', $pubB64u]);
+        $stIns->execute(['vapid_private_pem', $privPem]);
+        return ['publicKey' => $pubB64u, 'privatePem' => $privPem];
+    } catch (Throwable $e) {
+        return null;
+    }
+}
+
+function wp_der_to_raw_ecdsa($derSig) {
+    $len = strlen($derSig);
+    if ($len < 8 || ord($derSig[0]) !== 0x30) return null;
+    $pos = 2;
+    if (ord($derSig[1]) & 0x80) {
+        $pos = 2 + (ord($derSig[1]) & 0x7f);
+    }
+    if ($pos + 2 >= $len || ord($derSig[$pos]) !== 0x02) return null;
+    $rLen = ord($derSig[$pos + 1]);
+    $r = substr($derSig, $pos + 2, $rLen);
+    $pos += 2 + $rLen;
+    if ($pos + 2 >= $len || ord($derSig[$pos]) !== 0x02) return null;
+    $sLen = ord($derSig[$pos + 1]);
+    $s = substr($derSig, $pos + 2, $sLen);
+    return wp_pad32(ltrim($r, "\x00")) . wp_pad32(ltrim($s, "\x00"));
+}
+
+function wp_build_vapid_jwt($endpointUrl, $privPem, $subject = 'mailto:admin@vietsun.site') {
+    $u = parse_url($endpointUrl);
+    if (!$u || empty($u['scheme']) || empty($u['host'])) return null;
+    $aud = $u['scheme'] . '://' . $u['host'] . (!empty($u['port']) ? ':' . $u['port'] : '');
+    $header = wp_b64u_encode(json_encode(['typ' => 'JWT', 'alg' => 'ES256']));
+    $payload = wp_b64u_encode(json_encode([
+        'aud' => $aud,
+        'exp' => time() + 43200,
+        'sub' => $subject
+    ], JSON_UNESCAPED_SLASHES));
+    $signingInput = "$header.$payload";
+    $privKey = @openssl_pkey_get_private($privPem);
+    if (!$privKey) return null;
+    $derSig = '';
+    if (!@openssl_sign($signingInput, $derSig, $privKey, OPENSSL_ALGO_SHA256)) return null;
+    $rawSig = wp_der_to_raw_ecdsa($derSig);
+    if (!$rawSig || strlen($rawSig) !== 64) return null;
+    return $signingInput . '.' . wp_b64u_encode($rawSig);
+}
+
+function wp_encrypt_payload($plaintext, $uaPublicB64u, $authSecretB64u) {
+    $uaPub = wp_b64u_decode($uaPublicB64u);
+    $authSecret = wp_b64u_decode($authSecretB64u);
+    if (strlen($uaPub) !== 65 || ord($uaPub[0]) !== 0x04 || strlen($authSecret) !== 16) {
+        return null;
+    }
+    // Fixed 26-byte X.509 SPKI DER header for EC prime256v1 uncompressed point
+    $spkiDer = hex2bin('3059301306072a8648ce3d020106082a8648ce3d030107034200') . $uaPub;
+    $peerPem = "-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode($spkiDer), 64, "\n") . "-----END PUBLIC KEY-----\n";
+    $peerKey = @openssl_pkey_get_public($peerPem);
+    if (!$peerKey) return null;
+
+    $asKey = @openssl_pkey_new([
+        'curve_name'       => 'prime256v1',
+        'private_key_type' => OPENSSL_KEYTYPE_EC
+    ]);
+    if (!$asKey) return null;
+    $asDetails = @openssl_pkey_get_details($asKey);
+    if (!$asDetails || empty($asDetails['ec']['x']) || empty($asDetails['ec']['y'])) return null;
+    $asPub = "\x04" . wp_pad32($asDetails['ec']['x']) . wp_pad32($asDetails['ec']['y']);
+
+    $sharedSecret = @openssl_pkey_derive($peerKey, $asKey, 32);
+    if ($sharedSecret === false) return null;
+    $sharedSecret = wp_pad32($sharedSecret);
+
+    $salt = random_bytes(16);
+    $prkKey = hash_hmac('sha256', $sharedSecret, $authSecret, true);
+    $keyInfo = "WebPush: info\x00" . $uaPub . $asPub;
+    $ikm = substr(hash_hmac('sha256', $keyInfo . "\x01", $prkKey, true), 0, 32);
+
+    $prk = hash_hmac('sha256', $ikm, $salt, true);
+    $cek = substr(hash_hmac('sha256', "Content-Encoding: aes128gcm\x00\x01", $prk, true), 0, 16);
+    $nonce = substr(hash_hmac('sha256', "Content-Encoding: nonce\x00\x01", $prk, true), 0, 12);
+
+    $tag = '';
+    $ciphertext = @openssl_encrypt($plaintext . "\x02", 'aes-128-gcm', $cek, OPENSSL_RAW_DATA, $nonce, $tag, '', 16);
+    if ($ciphertext === false || strlen($tag) !== 16) return null;
+
+    $header = $salt . pack('N', 4096) . chr(65) . $asPub;
+    return $header . $ciphertext . $tag;
+}
+
+function send_webpush_to_admins($pdo, $payloadArr, $isExport40 = false, $onlyEndpointHash = null) {
+    $res = ['sent' => 0, 'failed' => 0, 'removed' => 0, 'total' => 0];
+    if (!webpush_is_supported()) return $res;
+
+    $vapid = get_or_create_vapid_keys($pdo);
+    if (!$vapid) return $res;
+
+    try {
+        if ($onlyEndpointHash) {
+            $st = $pdo->prepare("SELECT * FROM admin_push_subscriptions WHERE endpoint_hash = ?");
+            $st->execute([$onlyEndpointHash]);
+        } elseif ($isExport40) {
+            $st = $pdo->query("SELECT * FROM admin_push_subscriptions WHERE admin_level IN ('super', 'export_40')");
+        } else {
+            $st = $pdo->query("SELECT * FROM admin_push_subscriptions WHERE admin_level = 'super'");
+        }
+        $subs = $st ? $st->fetchAll() : [];
+        if (empty($subs)) return $res;
+        $res['total'] = count($subs);
+
+        $jsonPayload = json_encode($payloadArr, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $mh = curl_multi_init();
+        $handles = [];
+        foreach ($subs as $sub) {
+            $endpoint = $sub['endpoint'] ?? '';
+            $jwt = wp_build_vapid_jwt($endpoint, $vapid['privatePem']);
+            $body = wp_encrypt_payload($jsonPayload, $sub['p256dh'] ?? '', $sub['auth_secret'] ?? '');
+            if (!$jwt || !$body) {
+                $res['failed']++;
+                continue;
+            }
+            $ch = curl_init($endpoint);
+            curl_setopt_array($ch, [
+                CURLOPT_POST           => true,
+                CURLOPT_POSTFIELDS     => $body,
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_CONNECTTIMEOUT => 2,
+                CURLOPT_TIMEOUT        => 3,
+                CURLOPT_SSL_VERIFYPEER => true,
+                CURLOPT_HTTPHEADER     => [
+                    'Content-Type: application/octet-stream',
+                    'Content-Encoding: aes128gcm',
+                    'TTL: 300',
+                    'Urgency: high',
+                    'Authorization: vapid t=' . $jwt . ', k=' . $vapid['publicKey'],
+                    'Content-Length: ' . strlen($body)
+                ]
+            ]);
+            curl_multi_add_handle($mh, $ch);
+            $handles[] = ['ch' => $ch, 'sub' => $sub];
+        }
+
+        $running = null;
+        do {
+            curl_multi_exec($mh, $running);
+            if ($running) curl_multi_select($mh, 0.2);
+        } while ($running > 0);
+
+        $stDel = $pdo->prepare("DELETE FROM admin_push_subscriptions WHERE id = ?");
+        foreach ($handles as $item) {
+            $ch = $item['ch'];
+            $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            if ($code >= 200 && $code < 300) {
+                $res['sent']++;
+            } elseif ($code === 404 || $code === 410) {
+                $res['removed']++;
+                try { $stDel->execute([$item['sub']['id']]); } catch (Exception $e) {}
+            } else {
+                $res['failed']++;
+            }
+            curl_multi_remove_handle($mh, $ch);
+            curl_close($ch);
+        }
+        curl_multi_close($mh);
+    } catch (Throwable $e) {}
+    return $res;
+}
+
 // Đưa thay đổi của Vendor hoặc Tài xế vào hàng đợi chờ Điều vận duyệt (Và chặn sửa nếu đã qua ngày)
 function queue_pending_tms_approval($pdo, $idPo, $codePo, $actorRole, $actorName, $vendorName, $requestedFields) {
     $all = fetch_vietsun_shipments(null, false);
@@ -1606,6 +1858,47 @@ function queue_pending_tms_approval($pdo, $idPo, $codePo, $actorRole, $actorName
             throw $pdoEx;
         }
     }
+
+    // Gửi thông báo Web Push cho các thiết bị Admin đang bật thông báo (không làm chậm/lỗi quá trình lưu)
+    try {
+        $isX40Push = ($xuatNhap === 'X' && (string)$contSize === '40');
+        $fieldLabelsPush = [
+            'soXePo'         => 'Số xe',
+            'donViVcPo'      => 'ĐVVT',
+            'soContPo'       => 'Số Cont',
+            'soSealPo'       => 'Số Seal',
+            'noiLayContPo'   => 'Nơi lấy rỗng',
+            'tinhXuatHangPo' => 'Cảng đến',
+            'cangDenPo'      => 'Cảng đến',
+            'portTimePo'     => 'Port Time'
+        ];
+        $changeSnippets = [];
+        foreach ($changes as $fk => $df) {
+            $lbl = $fieldLabelsPush[$fk] ?? $fk;
+            $nv = trim((string)($df['new'] ?? ''));
+            if ($nv !== '') {
+                $changeSnippets[] = "$lbl: $nv";
+            }
+        }
+        $roleText = ($actorRole === 'VENDOR') ? 'VENDOR' : 'TÀI XẾ';
+        $typeText = ($xuatNhap === 'X') ? ($isX40Push ? 'XUẤT 40"' : 'XUẤT 20"') : 'NHẬP';
+        $pushTitle = $isX40Push
+            ? "📦 Duyệt Xuất 40\" ($roleText)"
+            : "🔔 Yêu cầu duyệt $typeText ($roleText)";
+        $line1 = trim("$actorName • #$idPo" . ($tripDate ? " ($tripDate)" : ''));
+        $line2 = trim(($khachKho ?: '') . (!empty($changeSnippets) ? ' • ' . implode(', ', array_slice($changeSnippets, 0, 3)) : ''));
+        $pushBody = $line2 ? "$line1\n$line2" : $line1;
+
+        send_webpush_to_admins($pdo, [
+            'title'      => $pushTitle,
+            'body'       => $pushBody,
+            'tag'        => 'vs-approval-' . $pendingId,
+            'approvalId' => $pendingId,
+            'updatedAt'  => date('Y-m-d H:i:s'),
+            'isExport40' => $isX40Push,
+            'url'        => $isX40Push ? '/?view=x40' : '/?view=main'
+        ], $isX40Push);
+    } catch (Throwable $e) {}
 
     return [
         'ok'        => true,
@@ -2497,6 +2790,77 @@ try {
         }
         unset($pr);
     };
+
+    // API Cấu hình & Đăng ký nhận Thông báo Đẩy (Web Push) cho Cổng Quản trị (/admin)
+    if ($route === 'admin/push-config') {
+        $vapid = get_or_create_vapid_keys($pdo);
+        echo json_encode([
+            'ok'        => true,
+            'supported' => (bool)$vapid,
+            'publicKey' => $vapid['publicKey'] ?? ''
+        ]);
+        exit;
+    }
+
+    if ($route === 'admin/push-subscribe') {
+        ensure_push_schema($pdo);
+        $adminLevel = $authPayload['level'] ?? 'super';
+        $endpoint = trim((string)($jsonBody['endpoint'] ?? ''));
+        $p256dh = trim((string)($jsonBody['p256dh'] ?? ''));
+        $authSecret = trim((string)($jsonBody['auth'] ?? ''));
+        $deviceLabel = substr(trim((string)($jsonBody['deviceLabel'] ?? ($_SERVER['HTTP_USER_AGENT'] ?? ''))), 0, 120);
+
+        if ($endpoint === '' || $p256dh === '' || $authSecret === '') {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'error' => 'Thiếu thông tin Push Subscription!']);
+            exit;
+        }
+        $endpointHash = hash('sha256', $endpoint);
+        $st = $pdo->prepare("
+            INSERT INTO `admin_push_subscriptions` (`endpoint`, `endpoint_hash`, `p256dh`, `auth_secret`, `admin_level`, `device_label`)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE
+                `endpoint` = VALUES(`endpoint`),
+                `p256dh` = VALUES(`p256dh`),
+                `auth_secret` = VALUES(`auth_secret`),
+                `admin_level` = VALUES(`admin_level`),
+                `device_label` = VALUES(`device_label`),
+                `updated_at` = CURRENT_TIMESTAMP
+        ");
+        $st->execute([$endpoint, $endpointHash, $p256dh, $authSecret, $adminLevel, $deviceLabel]);
+        echo json_encode(['ok' => true, 'message' => 'Đã đăng ký nhận thông báo cho thiết bị này!']);
+        exit;
+    }
+
+    if ($route === 'admin/push-unsubscribe') {
+        ensure_push_schema($pdo);
+        $endpoint = trim((string)($jsonBody['endpoint'] ?? ''));
+        if ($endpoint !== '') {
+            $st = $pdo->prepare("DELETE FROM `admin_push_subscriptions` WHERE `endpoint_hash` = ?");
+            $st->execute([hash('sha256', $endpoint)]);
+        }
+        echo json_encode(['ok' => true]);
+        exit;
+    }
+
+    if ($route === 'admin/push-test') {
+        $adminLevel = $authPayload['level'] ?? 'super';
+        $endpoint = trim((string)($jsonBody['endpoint'] ?? ''));
+        $hash = $endpoint !== '' ? hash('sha256', $endpoint) : null;
+        $isX40 = ($adminLevel === 'export_40');
+        $res = send_webpush_to_admins($pdo, [
+            'title'      => '🔔 Thử thông báo VS Admin',
+            'body'       => 'Thông báo hoạt động bình thường! Bạn sẽ nhận cảnh báo ngay khi Vendor / Tài xế gửi yêu cầu duyệt.',
+            'tag'        => 'vs-admin-test-' . time(),
+            'approvalId' => 0,
+            'updatedAt'  => date('Y-m-d H:i:s'),
+            'isExport40' => $isX40,
+            'isTest'     => true,
+            'url'        => $isX40 ? '/?view=x40' : '/?view=main'
+        ], $isX40, $hash);
+        echo json_encode(['ok' => true, 'result' => $res]);
+        exit;
+    }
 
     // API Đồng bộ Google Sheet đã được vô hiệu hóa để tránh ghi đè dữ liệu chỉnh sửa trực tiếp trên admin.vietsun.site
     if ($route === 'admin/sync-sheet') {
