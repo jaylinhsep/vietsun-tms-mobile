@@ -494,6 +494,89 @@
       background: #059669;
     }
 
+    /* DESKTOP MODE (FULL-WIDTH SPREAD FOR DEBIT TABLE & OVERVIEW) */
+    .btn-desktop-mode {
+      border: 1.5px solid #cbd5e1;
+      background: #f8fafc;
+      color: #334155;
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+    .btn-desktop-mode:hover {
+      background: #e2e8f0;
+    }
+    .btn-desktop-mode.active {
+      background: #1e3a8a;
+      color: #fff;
+      border-color: #1e3a8a;
+      box-shadow: 0 2px 6px rgba(30, 58, 138, 0.25);
+    }
+    .debit-kho-cell {
+      max-width: 200px;
+      white-space: normal;
+      line-height: 1.25;
+      font-weight: 600;
+    }
+    body.desktop-mode .header-inner,
+    body.desktop-mode .mobile-wrap {
+      max-width: 100%;
+      padding-left: 20px;
+      padding-right: 20px;
+    }
+    body.desktop-mode #vendorViewDebit .table-container {
+      overflow-x: auto;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+    }
+    body.desktop-mode #vendorViewDebit table {
+      width: 100%;
+      font-size: 13px;
+    }
+    body.desktop-mode #vendorViewDebit th {
+      position: sticky;
+      top: 0;
+      z-index: 4;
+      background: #f1f5f9;
+      padding: 11px 12px;
+      font-size: 12.5px;
+      color: #0f172a;
+    }
+    body.desktop-mode #vendorViewDebit td {
+      padding: 9px 12px;
+    }
+    body.desktop-mode #vendorViewDebit tbody tr:hover {
+      background: #f8fafc;
+    }
+    body.desktop-mode .debit-kho-cell {
+      max-width: none;
+      min-width: 220px;
+    }
+    body.desktop-mode #debitCardsContainer {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+      gap: 12px;
+      align-items: start;
+    }
+    body.desktop-mode #debitCardsContainer .debit-card {
+      margin-bottom: 0;
+    }
+    body.desktop-mode #vendorViewDebit .date-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    body.desktop-mode #vendorViewDebit .date-chips .chip-btn {
+      flex: 0 0 auto;
+      padding: 7px 14px;
+    }
+
     .debit-card {
       background: #ffffff;
       border-radius: 13px;
@@ -934,11 +1017,14 @@
         </div>
 
         <!-- View Mode Switcher -->
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding-top:8px;border-top:1px dashed #cbd5e1;flex-wrap:wrap;gap:6px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding-top:8px;border-top:1px dashed #cbd5e1;flex-wrap:wrap;gap:8px;">
           <span style="font-size:11.5px;font-weight:700;color:#64748b;">Hiển thị:</span>
-          <div class="view-mode-group">
-            <button class="view-mode-btn active" id="btnModeCard" onclick="setDebitViewMode('cards')">📇 Thẻ trực quan</button>
-            <button class="view-mode-btn" id="btnModeTable" onclick="setDebitViewMode('table')">📊 Bảng chi tiết</button>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div class="view-mode-group">
+              <button class="view-mode-btn active" id="btnModeCard" onclick="setDebitViewMode('cards')">📇 Thẻ trực quan</button>
+              <button class="view-mode-btn" id="btnModeTable" onclick="setDebitViewMode('table')">📊 Bảng chi tiết</button>
+            </div>
+            <button type="button" class="btn-desktop-mode" id="btnDesktopMode" onclick="toggleVendorDesktopMode()" title="Mở rộng toàn màn hình (Desktop Mode) để xem đủ tất cả các cột">🖥️ Desktop Mode</button>
           </div>
         </div>
       </div>
@@ -1197,8 +1283,24 @@
 
     // Trạng thái màn hình Đối soát: Mặc định dạng Thẻ ('cards') trực quan
     let debitViewMode = localStorage.getItem('vs_debit_view_mode') || 'cards'; // 'cards' | 'table'
+    let vendorDesktopMode = localStorage.getItem('vs_vendor_desktop_mode') === '1';
     let debitExpFilter = 'ALL'; // 'ALL' | 'HAS_RATE' | 'HAS_EXP' | 'DIFF'
     let lastDebitRevData = null;
+
+    function applyVendorDesktopMode(enabled) {
+      vendorDesktopMode = !!enabled;
+      document.body.classList.toggle('desktop-mode', vendorDesktopMode);
+      const btn = document.getElementById('btnDesktopMode');
+      if (btn) {
+        btn.classList.toggle('active', vendorDesktopMode);
+        btn.innerHTML = vendorDesktopMode ? '📱 Thu gọn (Mobile)' : '🖥️ Desktop Mode';
+      }
+      try { localStorage.setItem('vs_vendor_desktop_mode', vendorDesktopMode ? '1' : '0'); } catch (_) {}
+    }
+
+    function toggleVendorDesktopMode() {
+      applyVendorDesktopMode(!vendorDesktopMode);
+    }
 
     function showToast(msg) {
       const el = document.getElementById('toastMsg');
@@ -1308,8 +1410,9 @@
       document.getElementById('reportFromDate').value = `${startY}-${prevMm}-26`;
       document.getElementById('reportToDate').value = `${endY}-${mm}-25`;
 
-      // Đồng bộ chế độ hiển thị thẻ / bảng
+      // Đồng bộ chế độ hiển thị thẻ / bảng & Desktop Mode
       setDebitViewMode(debitViewMode, false);
+      applyVendorDesktopMode(vendorDesktopMode);
     }
 
     // Header Dropdown Menu Switcher: Kế hoạch điều xe | Chuyến xe & đối soát | Đội xe của tôi
@@ -2366,7 +2469,7 @@
       const cardsWrap = document.getElementById('debitCardsContainer');
       const tableWrap = document.getElementById('debitTableWrap');
       if (cardsWrap && tableWrap) {
-        cardsWrap.style.display = mode === 'cards' ? 'block' : 'none';
+        cardsWrap.style.display = mode === 'cards' ? '' : 'none';
         tableWrap.style.display = mode === 'table' ? 'block' : 'none';
       }
       if (shouldRender) renderDebitTable();
@@ -2727,7 +2830,7 @@
                 <b style="color:#1e40af;font-size:13px;">${t.soXePo || '--'}</b>
                 ${t._driverName ? `<div style="font-size:11px;color:#334155;font-weight:700;margin-top:2px;">👨‍✈️ ${t._driverName}</div>` : ''}
               </td>
-              <td><div style="max-width:200px;white-space:normal;line-height:1.25;font-weight:600;">${getCleanWarehouseName(t) || '--'}</div></td>
+              <td><div class="debit-kho-cell">${getCleanWarehouseName(t) || '--'}</div></td>
               <td><b style="font-size:15px;color:#1e40af;font-family:'Inter',monospace;letter-spacing:0.3px;">${t.soContPo || '--'}</b>${t.soSealPo && t.soSealPo !== '--' ? `<br><span style="font-size:12.5px;color:#475569;font-weight:800;">Seal: <b style="color:#0f172a;">${t.soSealPo}</b></span>` : ''}</td>
               <td style="text-align:right;">${tmsExpHtml}</td>
               <td style="text-align:right;">${drvExpHtml}</td>
