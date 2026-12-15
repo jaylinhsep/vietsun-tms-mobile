@@ -1503,7 +1503,7 @@ function fetch_vietsun_shipments($targetDate = null, $forceRefresh = false, $inc
 // WEB PUSH NOTIFICATIONS CHO ADMIN.VIETSUN.SITE (VAPID ES256 + RFC 8291)
 // ============================================================================
 function ensure_push_schema($pdo) {
-    $flagFile = sys_get_temp_dir() . '/vietsun_push_schema_v1.flag';
+    $flagFile = sys_get_temp_dir() . '/vietsun_push_schema_v2.flag';
     if (file_exists($flagFile)) {
         return;
     }
@@ -1529,6 +1529,11 @@ function ensure_push_schema($pdo) {
                 INDEX `idx_admin_level` (`admin_level`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         ");
+        $colNotifChk = $pdo->query("SHOW COLUMNS FROM `tms_pending_approvals` LIKE 'notified_at'")->fetch();
+        if (!$colNotifChk) {
+            $pdo->exec("ALTER TABLE `tms_pending_approvals` ADD COLUMN `notified_at` DATETIME NULL DEFAULT NULL AFTER `reviewed_at`");
+            $pdo->exec("CREATE INDEX `idx_po_notified` ON `tms_pending_approvals` (`id_po`, `notified_at`)");
+        }
         @file_put_contents($flagFile, '1');
     } catch (Exception $e) {}
 }
@@ -1859,45 +1864,57 @@ function queue_pending_tms_approval($pdo, $idPo, $codePo, $actorRole, $actorName
         }
     }
 
-    // Gửi thông báo Web Push cho các thiết bị Admin đang bật thông báo (không làm chậm/lỗi quá trình lưu)
+    // Gửi thông báo Web Push cho các thiết bị Admin đang bật thông báo (cùng 1 booking id_po chỉ gửi thông báo 1 lần duy nhất)
     try {
-        $isX40Push = ($xuatNhap === 'X' && (string)$contSize === '40');
-        $fieldLabelsPush = [
-            'soXePo'         => 'Số xe',
-            'donViVcPo'      => 'ĐVVT',
-            'soContPo'       => 'Số Cont',
-            'soSealPo'       => 'Số Seal',
-            'noiLayContPo'   => 'Nơi lấy rỗng',
-            'tinhXuatHangPo' => 'Cảng đến',
-            'cangDenPo'      => 'Cảng đến',
-            'portTimePo'     => 'Port Time'
-        ];
-        $changeSnippets = [];
-        foreach ($changes as $fk => $df) {
-            $lbl = $fieldLabelsPush[$fk] ?? $fk;
-            $nv = trim((string)($df['new'] ?? ''));
-            if ($nv !== '') {
-                $changeSnippets[] = "$lbl: $nv";
-            }
-        }
-        $roleText = ($actorRole === 'VENDOR') ? 'VENDOR' : 'TÀI XẾ';
-        $typeText = ($xuatNhap === 'X') ? ($isX40Push ? 'XUẤT 40"' : 'XUẤT 20"') : 'NHẬP';
-        $pushTitle = $isX40Push
-            ? "📦 Duyệt Xuất 40\" ($roleText)"
-            : "🔔 Yêu cầu duyệt $typeText ($roleText)";
-        $line1 = trim("$actorName • #$idPo" . ($tripDate ? " ($tripDate)" : ''));
-        $line2 = trim(($khachKho ?: '') . (!empty($changeSnippets) ? ' • ' . implode(', ', array_slice($changeSnippets, 0, 3)) : ''));
-        $pushBody = $line2 ? "$line1\n$line2" : $line1;
+        ensure_push_schema($pdo);
+        $stNotifChk = $pdo->prepare("SELECT COUNT(*) FROM `tms_pending_approvals` WHERE `id_po` = ? AND `notified_at` IS NOT NULL");
+        $stNotifChk->execute([(string)$idPo]);
+        $alreadyNotifiedBooking = ((int)$stNotifChk->fetchColumn()) > 0;
 
-        send_webpush_to_admins($pdo, [
-            'title'      => $pushTitle,
-            'body'       => $pushBody,
-            'tag'        => 'vs-approval-' . $pendingId,
-            'approvalId' => $pendingId,
-            'updatedAt'  => date('Y-m-d H:i:s'),
-            'isExport40' => $isX40Push,
-            'url'        => $isX40Push ? '/?view=x40' : '/?view=main'
-        ], $isX40Push);
+        if (!$alreadyNotifiedBooking) {
+            try {
+                $pdo->prepare("UPDATE `tms_pending_approvals` SET `notified_at` = NOW() WHERE `id` = ?")->execute([$pendingId]);
+            } catch (Exception $e) {}
+
+            $isX40Push = ($xuatNhap === 'X' && (string)$contSize === '40');
+            $fieldLabelsPush = [
+                'soXePo'         => 'Số xe',
+                'donViVcPo'      => 'ĐVVT',
+                'soContPo'       => 'Số Cont',
+                'soSealPo'       => 'Số Seal',
+                'noiLayContPo'   => 'Nơi lấy rỗng',
+                'tinhXuatHangPo' => 'Cảng đến',
+                'cangDenPo'      => 'Cảng đến',
+                'portTimePo'     => 'Port Time'
+            ];
+            $changeSnippets = [];
+            foreach ($changes as $fk => $df) {
+                $lbl = $fieldLabelsPush[$fk] ?? $fk;
+                $nv = trim((string)($df['new'] ?? ''));
+                if ($nv !== '') {
+                    $changeSnippets[] = "$lbl: $nv";
+                }
+            }
+            $roleText = ($actorRole === 'VENDOR') ? 'VENDOR' : 'TÀI XẾ';
+            $typeText = ($xuatNhap === 'X') ? ($isX40Push ? 'XUẤT 40"' : 'XUẤT 20"') : 'NHẬP';
+            $pushTitle = $isX40Push
+                ? "📦 Duyệt Xuất 40\" ($roleText)"
+                : "🔔 Yêu cầu duyệt $typeText ($roleText)";
+            $line1 = trim("$actorName • #$idPo" . ($tripDate ? " ($tripDate)" : ''));
+            $line2 = trim(($khachKho ?: '') . (!empty($changeSnippets) ? ' • ' . implode(', ', array_slice($changeSnippets, 0, 3)) : ''));
+            $pushBody = $line2 ? "$line1\n$line2" : $line1;
+
+            send_webpush_to_admins($pdo, [
+                'title'      => $pushTitle,
+                'body'       => $pushBody,
+                'tag'        => 'vs-booking-' . (string)$idPo,
+                'idPo'       => (string)$idPo,
+                'approvalId' => $pendingId,
+                'updatedAt'  => date('Y-m-d H:i:s'),
+                'isExport40' => $isX40Push,
+                'url'        => $isX40Push ? '/?view=x40' : '/?view=main'
+            ], $isX40Push);
+        }
     } catch (Throwable $e) {}
 
     return [

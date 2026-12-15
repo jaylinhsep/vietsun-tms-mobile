@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vs-admin-pwa-v6';
+const CACHE_NAME = 'vs-admin-pwa-v7';
 const ASSETS = [
   './',
   './index.html',
@@ -14,18 +14,31 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    )
-  );
-  self.clients.claim();
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)));
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   // Không cache các API call để luôn lấy dữ liệu mới nhất
   if (url.pathname.includes('/api/') || url.search.includes('route=') || url.pathname.endsWith('.php')) {
+    return;
+  }
+  // HTML / trang chính luôn tải thẳng từ server (no-store) để PWA trên iOS/Android không bị kẹt bản cũ
+  const isNavOrHtml = event.request.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('.html');
+  if (isNavOrHtml) {
+    event.respondWith(
+      fetch(event.request, { cache: 'no-store' })
+        .then((res) => {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
+          return res;
+        })
+        .catch(() => caches.match(event.request))
+    );
     return;
   }
   event.respondWith(
@@ -52,7 +65,7 @@ self.addEventListener('push', (event) => {
 
   const title = payload.title || '🔔 Yêu cầu duyệt mới - VS Admin';
   const body = payload.body || 'Có thông tin mới từ Nhà xe / Tài xế chờ duyệt đẩy TMS.';
-  const tag = payload.tag || ('vs-admin-' + Date.now());
+  const tag = payload.tag || ('vs-booking-' + (payload.idPo || payload.approvalId || Date.now()));
   const isExport40 = Boolean(payload.isExport40);
 
   const notifPromise = (async () => {
@@ -67,10 +80,11 @@ self.addEventListener('push', (event) => {
       icon: './icon.svg',
       badge: './icon.svg',
       tag,
-      renotify: true,
+      renotify: false,
       vibrate: [200, 100, 200],
       data: {
         url: payload.url || (isExport40 ? './?view=x40' : './?view=main'),
+        idPo: payload.idPo || '',
         approvalId: payload.approvalId || 0,
         isExport40,
         isTest: Boolean(payload.isTest),
