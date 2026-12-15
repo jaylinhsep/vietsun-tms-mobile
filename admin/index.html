@@ -96,35 +96,53 @@
       gap: 12px;
       box-shadow: 0 2px 6px rgba(0,0,0,0.04);
     }
-    .toast-stack {
+    .live-pill-wrap {
       position: fixed;
-      right: 16px;
-      bottom: 16px;
-      z-index: 450;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      max-width: 380px;
-      width: calc(100vw - 32px);
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 460;
+      width: calc(100vw - 24px);
+      max-width: 440px;
       pointer-events: none;
-    }
-    .toast-alert {
-      pointer-events: auto;
-      background: #0f172a;
-      color: #fff;
-      border-radius: 14px;
-      padding: 12px 14px;
-      border-left: 4px solid #f59e0b;
-      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.35);
       display: flex;
-      flex-direction: column;
-      gap: 6px;
-      animation: toastSlideIn 0.22s ease-out;
+      justify-content: center;
     }
-    .toast-alert.is-x40 { border-left-color: #ea580c; }
-    @keyframes toastSlideIn {
-      from { opacity: 0; transform: translateY(12px); }
-      to { opacity: 1; transform: translateY(0); }
+    .live-pill {
+      pointer-events: auto;
+      background: rgba(15, 23, 42, 0.94);
+      backdrop-filter: blur(8px);
+      color: #fff;
+      border-radius: 999px;
+      padding: 8px 10px 8px 14px;
+      border: 1.5px solid #fbbf24;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.32);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      animation: pillDropIn 0.2s ease-out;
+    }
+    .live-pill.is-x40 { border-color: #fb923c; }
+    .live-pill-text {
+      flex: 1;
+      min-width: 0;
+      font-size: 12.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: #f8fafc;
+    }
+    @keyframes pillDropIn {
+      from { opacity: 0; transform: translateY(-10px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .approval-card.is-fresh-arrival {
+      border: 2px solid #2563eb;
+      border-left: 5px solid #2563eb;
+      background: #f0f9ff;
+      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.16);
     }
 
     /* BANNER CÀI ĐẶT APP TRÊN MOBILE */
@@ -764,8 +782,8 @@
     </div>
   </div>
 
-  <!-- STACK TOAST CẢNH BÁO REALTIME TRONG TRANG -->
-  <div id="vsAdminToastStack" class="toast-stack"></div>
+  <!-- PILL THÔNG BÁO GỌN 1 DÒNG (KHÔNG CHE MÀN HÌNH MOBILE) -->
+  <div id="vsAdminLivePillWrap" class="live-pill-wrap"></div>
 
   <script>
     // Tự động nhận diện nếu chạy trên subdomain (vd: admin.vietsun.site) thì gọi API về domain chính
@@ -782,6 +800,10 @@
     let swRegistration = null;
     let knownPendingKeys = null;
     const pushNotifiedTags = new Map(); // tag -> timestamp (chống lặp thông báo giữa Web Push & Polling)
+    const notifiedApprovalMap = new Map(); // String(approvalId) -> timestamp ms (chống trùng tuyệt đối 30s)
+    const recentlyArrivedIds = new Map(); // String(approvalId) -> expiry timestamp ms (highlight 🆕 MỚI trên thẻ)
+    let isPollingApprovals = false;
+    let livePillTimer = null;
     let adminAudioCtx = null;
     let pollTickCounter = 0;
     const BASE_DOC_TITLE = 'VS Admin - Quản Trị & Duyệt TMS';
@@ -1403,34 +1425,48 @@
     }
 
     function showAdminToast({ title, body, isExport40 = false }) {
-      const stack = document.getElementById('vsAdminToastStack');
-      if (!stack) return;
-      const el = document.createElement('div');
-      el.className = 'toast-alert' + (isExport40 ? ' is-x40' : '');
-      const safeTitle = String(title || '').replace(/</g, '&lt;');
-      const safeBody = String(body || '').replace(/</g, '&lt;').replace(/\n/g, '<br>');
-      el.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
-          <div style="font-weight:800;font-size:13px;color:${isExport40 ? '#fdba74' : '#fde047'};">${safeTitle}</div>
-          <button type="button" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-weight:800;font-size:14px;padding:0;line-height:1;" onclick="this.closest('.toast-alert').remove()">✕</button>
-        </div>
-        <div style="font-size:12px;color:#e2e8f0;line-height:1.4;">${safeBody}</div>
-        <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:2px;">
-          <button type="button" style="background:${isExport40 ? '#ea580c' : '#2563eb'};color:#fff;border:none;border-radius:6px;padding:4px 10px;font-size:11.5px;font-weight:800;cursor:pointer;">Xem ngay</button>
+      const wrap = document.getElementById('vsAdminLivePillWrap');
+      if (!wrap) return;
+      clearTimeout(livePillTimer);
+
+      const cleanTitle = String(title || '🔔 Yêu cầu duyệt mới').replace(/\s+/g, ' ').trim();
+      const firstLine = String(body || '').split('\n')[0].trim();
+      const label = firstLine ? `${cleanTitle}: ${firstLine}` : cleanTitle;
+      const safeLabel = label.replace(/</g, '&lt;');
+
+      wrap.innerHTML = `
+        <div class="live-pill${isExport40 ? ' is-x40' : ''}" onclick="this.remove()">
+          <span class="live-pill-text" title="${safeLabel}">${safeLabel}</span>
+          <button type="button" id="vsLivePillGoBtn" style="background:${isExport40 ? '#ea580c' : '#2563eb'};color:#fff;border:none;border-radius:999px;padding:4px 10px;font-size:11.5px;font-weight:800;cursor:pointer;flex-shrink:0;">Xem</button>
+          <button type="button" onclick="event.stopPropagation();document.getElementById('vsAdminLivePillWrap').innerHTML='';" style="background:rgba(255,255,255,0.14);border:none;color:#cbd5e1;width:22px;height:22px;border-radius:50%;cursor:pointer;font-weight:800;font-size:12px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">✕</button>
         </div>
       `;
-      el.querySelector('button:last-child').onclick = () => {
-        if (isExport40) openExport40ApprovalsView();
-        else openMainApprovalsView();
-        el.remove();
-      };
-      stack.prepend(el);
-      while (stack.children.length > 4) {
-        stack.lastElementChild.remove();
+      const goBtn = document.getElementById('vsLivePillGoBtn');
+      if (goBtn) {
+        goBtn.onclick = (e) => {
+          e.stopPropagation();
+          if (isExport40) openExport40ApprovalsView();
+          else openMainApprovalsView();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          wrap.innerHTML = '';
+        };
       }
-      setTimeout(() => {
-        if (el.parentNode) el.remove();
-      }, 9000);
+      livePillTimer = setTimeout(() => {
+        if (wrap) wrap.innerHTML = '';
+      }, 4500);
+    }
+
+    function markApprovalNotified(approvalId, ttlMs = 30000) {
+      if (!approvalId) return false;
+      const k = String(approvalId);
+      const now = Date.now();
+      const prev = notifiedApprovalMap.get(k) || 0;
+      if (now - prev < ttlMs) {
+        return false; // Đã thông báo rồi trong khoảng 30s -> bỏ qua tránh lặp
+      }
+      notifiedApprovalMap.set(k, now);
+      recentlyArrivedIds.set(k, now + 25000);
+      return true;
     }
 
     function updateDocumentPendingBadge(mainPendingCount, x40PendingCount) {
@@ -1486,26 +1522,46 @@
         return;
       }
 
-      const newlyArrived = pendingRows.filter(r => !knownPendingKeys.has(`${r.id}_${r.created_at || ''}`));
+      const newlyArrived = pendingRows.filter(r => {
+        if (knownPendingKeys.has(`${r.id}_${r.created_at || ''}`)) return false;
+        // Chống trùng tuyệt đối nếu Web Push (VS_PUSH_RECEIVED) vừa mới nhận chính yêu cầu này
+        return markApprovalNotified(r.id, 30000);
+      });
       knownPendingKeys = currentKeys;
 
       if (newlyArrived.length > 0) {
         playAdminNotifyChime();
-        newlyArrived.slice(0, 3).forEach(r => {
-          const info = summarizeApprovalForNotify(r);
+
+        if (newlyArrived.length === 1) {
+          const info = summarizeApprovalForNotify(newlyArrived[0]);
           showAdminToast(info);
-          showSystemNotification(info.title, info.body, {
-            tag: info.tag,
-            approvalId: r.id,
-            isExport40: info.isExport40
+        } else {
+          const hasX40 = newlyArrived.some(r => isExport40Row(r));
+          const names = newlyArrived.slice(0, 3).map(r => `#${r.id_po}`).join(', ');
+          showAdminToast({
+            title: `🔔 +${newlyArrived.length} yêu cầu duyệt mới`,
+            body: `${names}${newlyArrived.length > 3 ? '...' : ''}`,
+            isExport40: currentAdminLevel === 'export_40' || (hasX40 && newlyArrived.every(r => isExport40Row(r)))
           });
-        });
-        if (newlyArrived.length > 3) {
-          showSystemNotification(
-            `🔔 Có ${newlyArrived.length} yêu cầu duyệt mới`,
-            'Mở VS Admin để kiểm duyệt và đẩy lên TMS.',
-            { tag: 'vs-approval-batch-' + Date.now(), isExport40: currentAdminLevel === 'export_40' }
-          );
+        }
+
+        // Chỉ hiện thông báo hệ thống khi tab/app đang ẩn (nếu đang mở app trên màn hình thì chỉ cần pill gọn + highlight thẻ)
+        if (document.hidden) {
+          newlyArrived.slice(0, 2).forEach(r => {
+            const info = summarizeApprovalForNotify(r);
+            showSystemNotification(info.title, info.body, {
+              tag: info.tag,
+              approvalId: r.id,
+              isExport40: info.isExport40
+            });
+          });
+          if (newlyArrived.length > 2) {
+            showSystemNotification(
+              `🔔 Có ${newlyArrived.length} yêu cầu duyệt mới`,
+              'Mở VS Admin để kiểm duyệt và đẩy lên TMS.',
+              { tag: 'vs-approval-batch-' + Date.now(), isExport40: currentAdminLevel === 'export_40' }
+            );
+          }
         }
       }
     }
@@ -1542,7 +1598,7 @@
 
       // Đăng ký Service Worker cho Admin PWA & lắng nghe message Web Push
       if ('serviceWorker' in navigator) {
-        const swPath = window.location.pathname.includes('/admin') ? '/admin/sw.js?v=5' : 'sw.js?v=5';
+        const swPath = window.location.pathname.includes('/admin') ? '/admin/sw.js?v=6' : 'sw.js?v=6';
         navigator.serviceWorker.register(swPath).then((reg) => {
           swRegistration = reg;
           syncPushSubscription(false);
@@ -1554,6 +1610,13 @@
           if (msg.type === 'VS_PUSH_RECEIVED' && msg.payload) {
             const p = msg.payload;
             if (p.tag) pushNotifiedTags.set(p.tag, Date.now());
+            const aid = Number(p.approvalId || 0);
+            if (aid > 0) {
+              if (!markApprovalNotified(aid, 30000)) {
+                pollPendingApprovals();
+                return;
+              }
+            }
             playAdminNotifyChime();
             showAdminToast({ title: p.title, body: p.body, isExport40: Boolean(p.isExport40) });
             pollPendingApprovals();
@@ -1606,7 +1669,8 @@
     });
 
     async function pollPendingApprovals() {
-      if (!localStorage.getItem('vs_admin_token')) return;
+      if (!localStorage.getItem('vs_admin_token') || isPollingApprovals) return;
+      isPollingApprovals = true;
       try {
         const res = await fetch(`${API_BASE}/admin/pending-approvals`, {
           headers: getAdminHeaders()
@@ -1625,7 +1689,10 @@
           }
           applyApprovalsPayload(data.pendingApprovals || []);
         }
-      } catch (err) {}
+      } catch (err) {
+      } finally {
+        isPollingApprovals = false;
+      }
     }
 
     async function handleAdminLogin(e) {
@@ -1825,11 +1892,17 @@
         }
 
         const timeShort = (r.created_at || '').slice(5, 16);
+        const freshExp = recentlyArrivedIds.get(String(r.id)) || 0;
+        const isFresh = r.status === 'PENDING' && freshExp > Date.now();
+        const freshBadge = isFresh
+          ? '<span style="background:#2563eb;color:#fff;padding:2px 6px;border-radius:5px;font-weight:800;font-size:10.5px;">🆕 MỚI</span>'
+          : '';
 
         return `
-          <div class="approval-card status-${r.status}">
+          <div class="approval-card status-${r.status}${isFresh ? ' is-fresh-arrival' : ''}">
             <div class="ap-header">
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                ${freshBadge}
                 ${roleBadge}
                 <b style="color:#0f172a;font-size:13.5px;">${r.actor_role === 'VENDOR' ? normalizeVendorNameClient(r.actor_name) : r.actor_name}</b>
               </div>
