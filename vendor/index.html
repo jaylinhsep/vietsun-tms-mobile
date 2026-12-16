@@ -3,7 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#1e3a8a" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="VS Vendor" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
   <title>Vendor Portal - Điều Xe & Đối Soát</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -797,6 +803,53 @@
       from { opacity: 0; transform: scale(0.96) translateY(8px); }
       to { opacity: 1; transform: scale(1) translateY(0); }
     }
+    .icon-btn.notif-on { background: #16a34a; color: #fff; border-color: #15803d; }
+    .icon-btn.notif-off { background: #d97706; color: #fff; border-color: #b45309; }
+    .push-invite-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+      border: 1.5px solid #f59e0b;
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+      font-size: 12.5px;
+      color: #78350f;
+    }
+    .push-invite-banner.show { display: flex; }
+    .inline-new-trip-pill {
+      display: none;
+      width: 100%;
+      margin-top: 8px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1.5px solid #f59e0b;
+      background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
+      color: #92400e;
+      font-weight: 800;
+      font-size: 13px;
+      cursor: pointer;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 3px 10px rgba(245, 158, 11, 0.22);
+    }
+    .inline-new-trip-pill.show { display: flex; }
+    .po-card.is-fresh-trip {
+      border-color: #f59e0b !important;
+      box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.25), 0 8px 20px rgba(245, 158, 11, 0.14) !important;
+      background: linear-gradient(180deg, #fffbeb 0%, #ffffff 70px) !important;
+    }
+    .badge-fresh-trip {
+      background: #f59e0b;
+      color: #ffffff;
+      animation: pulseFreshBadge 1.4s ease-in-out infinite;
+    }
+    @keyframes pulseFreshBadge {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.05); }
+    }
     .form-group { margin-bottom: 12px; }
     .form-group label { display: block; font-weight: 700; font-size: 12.5px; margin-bottom: 5px; }
 
@@ -902,6 +955,7 @@
           <span class="vendor-badge" id="navVendorCode">VENDOR</span>
         </div>
         <div class="header-actions">
+          <button class="icon-btn notif-off" id="btnVendorNotifSetup" onclick="openVendorNotifModal()" title="Cài đặt thông báo điều động">🔔 Bật TB</button>
           <button class="icon-btn" onclick="loadVendorTrips(true)" title="Làm mới dữ liệu TMS">🔄 Làm mới</button>
           <button class="icon-btn" onclick="openVendorPassModal()" title="Đổi mật khẩu">🔑 Đổi MK</button>
           <button class="icon-btn" onclick="handleVendorLogout()" title="Đăng xuất">🚪 Thoát</button>
@@ -918,6 +972,16 @@
   </header>
 
   <main class="mobile-wrap">
+    <div id="vendorPushInviteBanner" class="push-invite-banner">
+      <div style="flex:1;line-height:1.35;">
+        <b id="vendorPushBannerTitle">🔔 Bật thông báo nhận lệnh điều xe!</b>
+        <div id="vendorPushBannerSub" style="font-size:11.5px;margin-top:2px;color:#92400e;">Nhận tin nhắn & chuông báo ngay khi Điều vận giao kế hoạch mới.</div>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;">
+        <button type="button" onclick="enableVendorPushFromUi()" style="background:#d97706;color:#fff;border:none;border-radius:8px;padding:7px 10px;font-weight:800;font-size:12px;cursor:pointer;">Bật ngay</button>
+        <button type="button" onclick="dismissVendorPushBanner()" style="background:transparent;border:none;color:#92400e;font-weight:800;font-size:16px;cursor:pointer;padding:2px 4px;">✕</button>
+      </div>
+    </div>
 
     <!-- ================================================================== -->
     <!-- VIEW 1 (MẶC ĐỊNH): KẾ HOẠCH ĐIỀU XE (MOBILE CARDS)                 -->
@@ -948,6 +1012,10 @@
         <div id="searchBoxWrap" style="display:none;">
           <input type="text" id="planSearchInput" class="form-control" placeholder="🔍 Gõ tên kho, số cont, biển số xe..." oninput="renderPlanCards()" />
         </div>
+        <button type="button" id="inlineNewTripBtn" class="inline-new-trip-pill" onclick="jumpToFreshVendorTrip()">
+          <span id="inlineNewTripText">🆕 +1 kế hoạch mới điều động</span>
+          <span>Xem ngay ⬇</span>
+        </button>
       </div>
 
       <!-- Danh sách Thẻ (Cards) Kế hoạch -->
@@ -1258,6 +1326,34 @@
     </div>
   </div>
 
+  <!-- MODAL: CÀI ĐẶT THÔNG BÁO VENDOR -->
+  <div class="modal-overlay" id="vendorNotifModal" onclick="if(event.target===this) closeModal('vendorNotifModal')">
+    <div class="modal-box" style="max-width:420px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 style="margin:0;font-size:17px;font-weight:800;color:#0f172a;">🔔 Thông báo điều động</h3>
+        <button type="button" onclick="closeModal('vendorNotifModal')" style="background:#f1f5f9;border:none;border-radius:8px;width:30px;height:30px;font-weight:800;cursor:pointer;">✕</button>
+      </div>
+      <div id="vendorNotifStatusBox" style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;font-size:13px;font-weight:700;color:#334155;margin-bottom:12px;">
+        Đang kiểm tra trạng thái thông báo...
+      </div>
+      <label style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:12px;cursor:pointer;font-size:13px;font-weight:700;">
+        <span>🔊 Chuông báo "Ting-Ting" khi mở app</span>
+        <input type="checkbox" id="vendorSoundToggle" onchange="toggleVendorSoundPref(this.checked)" style="width:18px;height:18px;accent-color:#16a34a;" />
+      </label>
+      <div id="vendorIosGuideBox" style="display:none;background:#eff6ff;border:1px solid #93c5fd;border-radius:10px;padding:10px 12px;font-size:12.5px;color:#1e3a8a;margin-bottom:12px;line-height:1.45;">
+        <b>📱 Hướng dẫn cho iPhone / iPad:</b><br/>
+        1. Mở trang bằng <b>Safari</b> → bấm nút <b>Chia sẻ (⬆️)</b>.<br/>
+        2. Chọn <b>Thêm vào Màn hình chính</b> (VS Vendor).<br/>
+        3. Mở biểu tượng <b>VS Vendor</b> từ màn hình chính rồi bấm <b>Bật thông báo</b>.
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <button type="button" id="btnEnableVendorPushModal" onclick="enableVendorPushFromUi()" style="background:#16a34a;color:#fff;border:none;border-radius:10px;padding:11px;font-weight:800;font-size:14px;cursor:pointer;">🔔 Bật / Kích hoạt Thông báo</button>
+        <button type="button" onclick="sendVendorTestPush()" style="background:#2563eb;color:#fff;border:none;border-radius:10px;padding:10px;font-weight:800;font-size:13.5px;cursor:pointer;">📨 Gửi thử thông báo ngay</button>
+        <button type="button" onclick="closeModal('vendorNotifModal')" style="background:#e2e8f0;color:#334155;border:none;border-radius:10px;padding:9px;font-weight:700;font-size:13.5px;cursor:pointer;">Đóng</button>
+      </div>
+    </div>
+  </div>
+
   <!-- THƯ VIỆN EXCELJS XUẤT FILE .XLSX CÓ STYLE, MERGE VÀ ĐỊNH DẠNG SỐ TIỀN CHUẨN FORM -->
   <script src="/vendor/js/exceljs.min.js"></script>
   <script>
@@ -1354,6 +1450,7 @@
 
     window.addEventListener('DOMContentLoaded', () => {
       document.getElementById('planCustomDate').value = planSelectedDate;
+      initVendorNotificationSystem();
       const token = localStorage.getItem('vs_vendor_token');
       if (token) {
         document.getElementById('vendorLoginView').style.display = 'none';
@@ -1363,6 +1460,7 @@
         loadVendorTrips().then(() => {
           setTimeout(loadDebitReport, 300);
         });
+        setTimeout(() => syncVendorPushSubscription(false), 900);
       }
       // Đóng dropdown gợi ý xe & gợi ý cont khi chạm ra ngoài
       document.addEventListener('click', (e) => {
@@ -1375,19 +1473,22 @@
         }
       });
 
-      // Tự động làm mới dữ liệu chuyến xe Vendor mỗi 30 giây khi không mở modal thao tác
+      // Tự động làm mới dữ liệu chuyến xe Vendor mỗi 15 giây khi không mở modal thao tác
       setInterval(() => {
         const token = localStorage.getItem('vs_vendor_token');
         const modalOpen = document.querySelector('.modal-overlay.open');
         if (token && !document.hidden && !modalOpen) {
           loadVendorTrips(false);
         }
-      }, 30000);
+      }, 15000);
 
       // Tự động làm mới khi Vendor mở lại ứng dụng / sáng màn hình
       document.addEventListener('visibilitychange', () => {
         const token = localStorage.getItem('vs_vendor_token');
         if (!document.hidden && token) {
+          if (vendorSwReg) {
+            vendorSwReg.update().catch(() => {});
+          }
           loadVendorTrips(false);
         }
       });
@@ -1513,21 +1614,28 @@
       try {
         localStorage.setItem('vs_vendor_token', data.token);
         localStorage.setItem('vs_vendor_info', JSON.stringify(data.vendor));
+        vendorBaselineReady = false;
+        freshVendorPoSet.clear();
         document.getElementById('vendorLoginView').style.display = 'none';
         initDates();
         loadMyFleet();
         loadVendorTrips().then(() => {
           setTimeout(loadDebitReport, 300);
         });
+        updateVendorNotifUi();
+        setTimeout(() => syncVendorPushSubscription(false), 600);
       } catch (err) {
         console.error('Post-login render error:', err);
       }
     }
 
-    function handleVendorLogout() {
+    async function handleVendorLogout() {
       if (confirm('Bạn có muốn đăng xuất?')) {
+        await unsubscribeVendorPushOnLogout();
         localStorage.removeItem('vs_vendor_token');
         localStorage.removeItem('vs_vendor_info');
+        vendorBaselineReady = false;
+        freshVendorPoSet.clear();
         location.reload();
       }
     }
@@ -1574,6 +1682,7 @@
           } else {
             extractVendorImportConts();
           }
+          detectAndNotifyNewVendorTrips(allVendorTrips);
           populatePlateFilters();
           renderPlanCards();
           renderDebitTable();
@@ -1735,6 +1844,9 @@
         const tripDate = formatVNDate(tripDateIso);
         const isLocked = Boolean(t._isLocked) || (tripDateIso && tripDateIso < getLocalTodayISO(0));
         const isPending = Boolean(t._pendingApproval);
+        const isFreshTrip = freshVendorPoSet.has(String(t.idPo));
+        const freshBadge = isFreshTrip ? '<span class="badge badge-fresh-trip">🆕 CHUYẾN MỚI</span>' : '';
+        const freshClass = isFreshTrip ? 'is-fresh-trip' : '';
         const lockOrPendingBadge = isLocked
           ? '<span class="badge" style="background:#fee2e2;color:#b91c1c;">🔒 Đã khóa sổ</span>'
           : (isPending ? `<span class="badge" id="pendBadge_${t.idPo}" style="background:#fef3c7;color:#b45309;">⏳ Chờ duyệt TMS</span>` : `<span class="badge" id="pendBadge_${t.idPo}" style="background:#fef3c7;color:#b45309;display:none;">⏳ Chờ duyệt TMS</span>`);
@@ -1757,12 +1869,13 @@
         // ============================================================
         if (!isXuat) {
           return `
-            <div class="po-card nhap-card" id="card_${t.idPo}">
+            <div class="po-card nhap-card ${freshClass}" id="card_${t.idPo}" onclick="ackVendorFreshTrip('${t.idPo}')">
               <div class="card-top">
                 <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
                   <span class="badge badge-nhap">📥 NHẬP</span>
                   ${sizeBadge}
                   <span style="font-size:11.5px;font-weight:700;color:#64748b;">#${t.idPo}</span>
+                  ${freshBadge}
                   ${lockOrPendingBadge}
                 </div>
                 <span class="badge badge-date">📅 ${tripDate}</span>
@@ -1850,12 +1963,13 @@
         // 2. THẺ HÀNG XUẤT: NỔI BẬT THÔNG TIN KHO + Ô NHẬP SỐ XE ĐỂ ĐIỀU XE (CONT/SEAL CHỈ XEM ĐỂ TÀI XẾ NHẬP)
         // ============================================================
         return `
-          <div class="po-card xuat-card" id="card_${t.idPo}">
+          <div class="po-card xuat-card ${freshClass}" id="card_${t.idPo}" onclick="ackVendorFreshTrip('${t.idPo}')">
             <div class="card-top">
               <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
                 <span class="badge badge-xuat">📤 XUẤT</span>
                 ${sizeBadge}
                 <span style="font-size:11.5px;font-weight:700;color:#64748b;">#${t.idPo}</span>
+                ${freshBadge}
                 ${lockOrPendingBadge}
               </div>
               <span class="badge badge-date">📅 ${tripDate}</span>
@@ -3597,6 +3711,457 @@
       a.href = url;
       a.download = `Bang_Ke_Cuoc_${vendorName.replace(/\s+/g, '_')}_T${mmStr}_${yyyyStr}.csv`;
       a.click();
+    }
+
+    // =========================================================================
+    // HỆ THỐNG THÔNG BÁO ĐIỀU ĐỘNG KẾ HOẠCH (WEB PUSH + ÂM THANH + BADGE INLINE)
+    // =========================================================================
+    let vendorSwReg = null;
+    let vendorPushSubscribed = false;
+    let vendorBaselineReady = false;
+    const freshVendorPoSet = new Set();
+    let vendorAudioCtx = null;
+
+    function getVendorNotifAccountKey() {
+      try {
+        const info = JSON.parse(localStorage.getItem('vs_vendor_info') || '{}');
+        return String(info.code || info.name || 'DEFAULT').replace(/[^a-zA-Z0-9]/g, '').toUpperCase() || 'DEFAULT';
+      } catch (_) {
+        return 'DEFAULT';
+      }
+    }
+
+    function getVendorNotifiedMap() {
+      try {
+        return JSON.parse(localStorage.getItem(`vs_vendor_notified_pos_${getVendorNotifAccountKey()}`) || '{}') || {};
+      } catch (_) {
+        return {};
+      }
+    }
+
+    function saveVendorNotifiedMap(map) {
+      try {
+        const entries = Object.entries(map);
+        if (entries.length > 500) {
+          entries.sort((a, b) => Number(a[1] || 0) - Number(b[1] || 0));
+          const trimmed = Object.fromEntries(entries.slice(entries.length - 400));
+          localStorage.setItem(`vs_vendor_notified_pos_${getVendorNotifAccountKey()}`, JSON.stringify(trimmed));
+        } else {
+          localStorage.setItem(`vs_vendor_notified_pos_${getVendorNotifAccountKey()}`, JSON.stringify(map));
+        }
+      } catch (_) {}
+    }
+
+    function vendorUrlBase64ToUint8Array(base64String) {
+      const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+      const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+      const rawData = window.atob(base64);
+      const outputArray = new Uint8Array(rawData.length);
+      for (let i = 0; i < rawData.length; ++i) outputArray[i] = rawData.charCodeAt(i);
+      return outputArray;
+    }
+
+    function isVendorIosNeedHomeScreen() {
+      const ua = navigator.userAgent || '';
+      const isIos = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+      return isIos && !isStandalone;
+    }
+
+    function isVendorSoundEnabled() {
+      return localStorage.getItem('vs_vendor_sound') !== '0';
+    }
+
+    function toggleVendorSoundPref(enabled) {
+      localStorage.setItem('vs_vendor_sound', enabled ? '1' : '0');
+      if (enabled) playVendorChime();
+    }
+
+    function playVendorChime() {
+      if (!isVendorSoundEnabled()) return;
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        if (!vendorAudioCtx) vendorAudioCtx = new Ctx();
+        if (vendorAudioCtx.state === 'suspended') vendorAudioCtx.resume().catch(() => {});
+        const now = vendorAudioCtx.currentTime;
+        [880, 1174.66].forEach((freq, idx) => {
+          const osc = vendorAudioCtx.createOscillator();
+          const gain = vendorAudioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+          gain.gain.setValueAtTime(0.001, now + idx * 0.14);
+          gain.gain.exponentialRampToValueAtTime(0.18, now + idx * 0.14 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.34);
+          osc.connect(gain);
+          gain.connect(vendorAudioCtx.destination);
+          osc.start(now + idx * 0.14);
+          osc.stop(now + idx * 0.14 + 0.36);
+        });
+      } catch (_) {}
+    }
+
+    function initVendorNotificationSystem() {
+      const sndToggle = document.getElementById('vendorSoundToggle');
+      if (sndToggle) sndToggle.checked = isVendorSoundEnabled();
+
+      if ('serviceWorker' in navigator) {
+        const hadController = Boolean(navigator.serviceWorker.controller);
+        let reloadingForSw = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (hadController && !reloadingForSw) {
+            reloadingForSw = true;
+            location.reload();
+          }
+        });
+        navigator.serviceWorker.register('./sw.js?v=1', { updateViaCache: 'none' }).then((reg) => {
+          vendorSwReg = reg;
+          reg.update().catch(() => {});
+          reg.getSubscription().then((sub) => {
+            vendorPushSubscribed = Boolean(sub);
+            updateVendorNotifUi();
+          }).catch(() => {});
+        }).catch(() => {});
+
+        navigator.serviceWorker.addEventListener('message', (event) => {
+          const msg = event.data || {};
+          if (msg.type === 'VS_PUSH_RECEIVED') {
+            const token = localStorage.getItem('vs_vendor_token');
+            if (token && msg.payload && !msg.payload.isTest) {
+              loadVendorTrips(false);
+            }
+          } else if (msg.type === 'VS_NOTIFICATION_CLICK') {
+            const d = msg.data || {};
+            if (d.idPo) {
+              jumpToFreshVendorTrip(String(d.idPo), d.tripDate || '');
+            }
+          }
+        });
+
+        setInterval(() => {
+          if (vendorSwReg) vendorSwReg.update().catch(() => {});
+        }, 300000);
+      }
+      updateVendorNotifUi();
+    }
+
+    function updateVendorNotifUi() {
+      const btn = document.getElementById('btnVendorNotifSetup');
+      const banner = document.getElementById('vendorPushInviteBanner');
+      const bannerTitle = document.getElementById('vendorPushBannerTitle');
+      const bannerSub = document.getElementById('vendorPushBannerSub');
+      const statusBox = document.getElementById('vendorNotifStatusBox');
+      const iosBox = document.getElementById('vendorIosGuideBox');
+      const perm = ('Notification' in window) ? Notification.permission : 'unsupported';
+      const iosNeedHs = isVendorIosNeedHomeScreen();
+      const token = localStorage.getItem('vs_vendor_token');
+      const dismissed = sessionStorage.getItem('vs_vendor_push_banner_dismissed') === '1';
+
+      if (iosBox) iosBox.style.display = iosNeedHs ? 'block' : 'none';
+
+      const isActive = (perm === 'granted' && vendorPushSubscribed);
+      if (btn) {
+        if (isActive) {
+          btn.className = 'icon-btn notif-on';
+          btn.innerHTML = '🔔 Đang bật';
+        } else {
+          btn.className = 'icon-btn notif-off';
+          btn.innerHTML = '🔔 Bật TB';
+        }
+      }
+
+      if (statusBox) {
+        if (iosNeedHs) {
+          statusBox.innerHTML = '🔵 <b>iPhone / iPad Safari:</b> Cần "Thêm vào Màn hình chính" trước để nhận thông báo nền.';
+        } else if (perm === 'denied') {
+          statusBox.innerHTML = '🔴 <b>Quyền thông báo đang bị chặn</b> trong cài đặt trình duyệt. Vui lòng cho phép lại trong Cài đặt.';
+        } else if (isActive) {
+          statusBox.innerHTML = '🟢 <b>Đã bật thông báo điều động!</b> Thiết bị sẽ rung & báo ngay khi có kế hoạch mới.';
+        } else if (perm === 'granted') {
+          statusBox.innerHTML = '🟡 <b>Đã cấp quyền</b> nhưng chưa đồng bộ kênh đẩy. Bấm "Bật / Kích hoạt Thông báo" bên dưới.';
+        } else {
+          statusBox.innerHTML = '🟡 <b>Chưa bật thông báo nền.</b> Hãy bấm nút bên dưới để không bỏ lỡ kế hoạch điều xe.';
+        }
+      }
+
+      if (banner) {
+        if (!token || isActive || dismissed || perm === 'denied') {
+          banner.classList.remove('show');
+        } else {
+          if (iosNeedHs && bannerTitle && bannerSub) {
+            bannerTitle.textContent = '📱 Cài app VS Vendor để nhận thông báo!';
+            bannerSub.textContent = 'Trên iPhone: bấm Chia sẻ (⬆️) → Thêm vào Màn hình chính rồi bật 🔔 TB.';
+          } else if (bannerTitle && bannerSub) {
+            bannerTitle.textContent = '🔔 Bật thông báo nhận lệnh điều xe!';
+            bannerSub.textContent = 'Nhận tin nhắn & chuông báo ngay khi Điều vận giao kế hoạch mới.';
+          }
+          banner.classList.add('show');
+        }
+      }
+    }
+
+    function dismissVendorPushBanner() {
+      sessionStorage.setItem('vs_vendor_push_banner_dismissed', '1');
+      updateVendorNotifUi();
+    }
+
+    function openVendorNotifModal() {
+      updateVendorNotifUi();
+      const m = document.getElementById('vendorNotifModal');
+      if (m) m.classList.add('open');
+    }
+
+    async function syncVendorPushSubscription(interactive = false) {
+      const token = localStorage.getItem('vs_vendor_token');
+      if (!token || !('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+        updateVendorNotifUi();
+        return false;
+      }
+      if (isVendorIosNeedHomeScreen()) {
+        if (interactive) {
+          alert('Trên iPhone/iPad: Vui lòng bấm Chia sẻ (⬆️) ở Safari → chọn "Thêm vào Màn hình chính", sau đó mở biểu tượng VS Vendor để bật thông báo.');
+        }
+        updateVendorNotifUi();
+        return false;
+      }
+
+      try {
+        let perm = Notification.permission;
+        if (perm === 'default' && interactive) {
+          perm = await Notification.requestPermission();
+        }
+        if (perm !== 'granted') {
+          if (interactive && perm === 'denied') {
+            alert('Trình duyệt đang chặn quyền Thông báo. Vui lòng vào Cài đặt trang web cho phép Thông báo rồi thử lại.');
+          }
+          vendorPushSubscribed = false;
+          updateVendorNotifUi();
+          return false;
+        }
+
+        const reg = vendorSwReg || await navigator.serviceWorker.ready;
+        vendorSwReg = reg;
+
+        const cfgRes = await fetch(`${API_BASE}/portal/push-config`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const cfg = await cfgRes.json();
+        if (!cfg.ok || !cfg.publicKey) {
+          updateVendorNotifUi();
+          return false;
+        }
+
+        let sub = await reg.pushManager.getSubscription();
+        if (!sub) {
+          sub = await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: vendorUrlBase64ToUint8Array(cfg.publicKey)
+          });
+        }
+        const subJson = sub.toJSON();
+        const saveRes = await fetch(`${API_BASE}/portal/push-subscribe`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            endpoint: sub.endpoint,
+            p256dh: subJson.keys ? subJson.keys.p256dh : '',
+            auth: subJson.keys ? subJson.keys.auth : '',
+            deviceLabel: navigator.userAgent.slice(0, 120)
+          })
+        });
+        const saveData = await saveRes.json();
+        vendorPushSubscribed = Boolean(saveData.ok);
+        updateVendorNotifUi();
+        if (interactive && vendorPushSubscribed) {
+          showToast('🔔 Đã bật thông báo điều động thành công!');
+        }
+        return vendorPushSubscribed;
+      } catch (err) {
+        console.warn('Vendor push subscribe error:', err);
+        updateVendorNotifUi();
+        return false;
+      }
+    }
+
+    async function enableVendorPushFromUi() {
+      playVendorChime();
+      await syncVendorPushSubscription(true);
+    }
+
+    async function unsubscribeVendorPushOnLogout() {
+      const token = localStorage.getItem('vs_vendor_token');
+      try {
+        if (!('serviceWorker' in navigator)) return;
+        const reg = vendorSwReg || await navigator.serviceWorker.getRegistration();
+        if (!reg || !reg.pushManager) return;
+        const sub = await reg.pushManager.getSubscription();
+        if (sub) {
+          const endpoint = sub.endpoint;
+          if (token) {
+            await fetch(`${API_BASE}/portal/push-unsubscribe`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+              },
+              body: JSON.stringify({ endpoint })
+            }).catch(() => {});
+          }
+          await sub.unsubscribe().catch(() => {});
+        }
+        vendorPushSubscribed = false;
+      } catch (_) {}
+    }
+
+    async function sendVendorTestPush() {
+      const token = localStorage.getItem('vs_vendor_token');
+      if (!token) return;
+      const ok = await syncVendorPushSubscription(true);
+      if (!ok) return;
+      try {
+        const reg = vendorSwReg || await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.getSubscription();
+        const res = await fetch(`${API_BASE}/portal/push-test`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({ endpoint: sub ? sub.endpoint : '' })
+        });
+        const data = await res.json();
+        if (data.ok && data.result && data.result.sent > 0) {
+          showToast('📨 Đã gửi thông báo thử nghiệm!');
+        } else {
+          alert('Đã gửi yêu cầu thử nghiệm (Kết quả: ' + JSON.stringify(data.result || data) + ').');
+        }
+      } catch (err) {
+        alert('Không thể gửi thông báo thử nghiệm: ' + err.message);
+      }
+    }
+
+    function detectAndNotifyNewVendorTrips(trips) {
+      if (!Array.isArray(trips)) return;
+      const todayIso = getLocalTodayISO(0);
+      const map = getVendorNotifiedMap();
+      const nowMs = Date.now();
+      const upcomingTrips = trips.filter(t => {
+        const pid = String(t.idPo || '').trim();
+        if (!pid) return false;
+        const td = getTripDateISO(t);
+        return !td || td >= todayIso;
+      });
+
+      if (!vendorBaselineReady) {
+        upcomingTrips.forEach(t => {
+          const pid = String(t.idPo);
+          if (!map[pid]) map[pid] = nowMs;
+        });
+        saveVendorNotifiedMap(map);
+        vendorBaselineReady = true;
+        updateVendorFreshPill();
+        return;
+      }
+
+      const newlyArrived = [];
+      upcomingTrips.forEach(t => {
+        const pid = String(t.idPo);
+        if (!map[pid]) {
+          map[pid] = nowMs;
+          freshVendorPoSet.add(pid);
+          newlyArrived.push(t);
+        }
+      });
+
+      if (newlyArrived.length > 0) {
+        saveVendorNotifiedMap(map);
+        playVendorChime();
+        if (document.hidden && !vendorPushSubscribed && 'Notification' in window && Notification.permission === 'granted' && vendorSwReg) {
+          const first = newlyArrived[0];
+          const loai = first.xuatNhapPo === 'X' ? 'XUẤT' : 'NHẬP';
+          const kho = getCleanWarehouseName(first) || '';
+          const title = newlyArrived.length === 1
+            ? `🚛 Điều động ${loai} • #${first.idPo}`
+            : `🚛 Có ${newlyArrived.length} kế hoạch mới điều động`;
+          const body = newlyArrived.length === 1
+            ? `${kho}${first.soXePo ? ' • Xe: ' + first.soXePo : ''}`
+            : `Chạm để xem ${newlyArrived.length} chuyến mới trên VS Vendor`;
+          vendorSwReg.showNotification(title, {
+            body,
+            icon: './icon.svg',
+            badge: './icon.svg',
+            tag: `vs-vendor-po-${first.idPo}`,
+            renotify: false,
+            data: { url: './', idPo: String(first.idPo), tripDate: getTripDateISO(first) }
+          }).catch(() => {});
+        }
+      }
+      updateVendorFreshPill();
+    }
+
+    function updateVendorFreshPill() {
+      const btn = document.getElementById('inlineNewTripBtn');
+      const txt = document.getElementById('inlineNewTripText');
+      const count = freshVendorPoSet.size;
+      if (btn && txt) {
+        if (count > 0) {
+          txt.textContent = `🆕 +${count} kế hoạch mới điều động`;
+          btn.classList.add('show');
+        } else {
+          btn.classList.remove('show');
+        }
+      }
+      document.title = count > 0 ? `(${count}) Vendor Portal - Điều Xe` : 'Vendor Portal - Điều Xe & Đối Soát';
+      if (navigator.setAppBadge) {
+        if (count > 0) navigator.setAppBadge(count).catch(() => {});
+        else navigator.clearAppBadge().catch(() => {});
+      }
+    }
+
+    function jumpToFreshVendorTrip(specificIdPo = '', specificDate = '') {
+      const targetId = specificIdPo || Array.from(freshVendorPoSet)[freshVendorPoSet.size - 1];
+      if (!targetId) return;
+      switchVendorView('PLAN');
+      const trip = allVendorTrips.find(t => String(t.idPo) === String(targetId));
+      const td = specificDate || (trip ? getTripDateISO(trip) : '');
+      const todayIso = getLocalTodayISO(0);
+      const tmrIso = getLocalTodayISO(1);
+      if (td === todayIso) setPlanDateMode('TODAY');
+      else if (td === tmrIso) setPlanDateMode('TOMORROW');
+      else if (td) {
+        planSelectedDate = td;
+        document.getElementById('planCustomDate').value = td;
+        planDateMode = 'CUSTOM';
+        document.querySelectorAll('.date-chips .chip-btn').forEach(b => b.classList.remove('active'));
+      } else {
+        setPlanDateMode('ALL');
+      }
+      setPlanType('ALL');
+      const plateSel = document.getElementById('planPlateFilter');
+      if (plateSel) plateSel.value = 'ALL';
+      renderPlanCards();
+      setTimeout(() => {
+        const card = document.getElementById(`card_${targetId}`);
+        if (card) {
+          card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }, 120);
+    }
+
+    function ackVendorFreshTrip(idPo) {
+      const pid = String(idPo || '');
+      if (!freshVendorPoSet.has(pid)) return;
+      freshVendorPoSet.delete(pid);
+      const card = document.getElementById(`card_${pid}`);
+      if (card) {
+        card.classList.remove('is-fresh-trip');
+        const badge = card.querySelector('.badge-fresh-trip');
+        if (badge) badge.remove();
+      }
+      updateVendorFreshPill();
     }
   </script>
 </body>

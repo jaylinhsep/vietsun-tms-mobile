@@ -867,7 +867,7 @@ function normalize_shipment_item($item) {
 }
 
 function fetch_single_cycle($cycleDate, $forceRefresh = false) {
-    global $REMOTE_BASE, $COOKIE_FILE;
+    global $REMOTE_BASE, $COOKIE_FILE, $pdo;
     $safeCycle = preg_replace('/[^0-9\-]/', '', $cycleDate);
     $cacheFile = sys_get_temp_dir() . '/vietsun_cycle_' . $safeCycle . '.json';
     // TTL cache chu kỳ 60 giây để cập nhật chuyến xe nhanh chóng
@@ -916,6 +916,33 @@ function fetch_single_cycle($cycleDate, $forceRefresh = false) {
     $data = json_decode(trim($resp ?: ''), true);
     if (is_array($data)) {
         file_put_contents($cacheFile, json_encode($data));
+        try {
+            $snapFile = sys_get_temp_dir() . '/vietsun_cycle_notify_snap_' . $safeCycle . '.json';
+            $hasPrevSnap = file_exists($snapFile);
+            $prevSnap = $hasPrevSnap ? json_decode(@file_get_contents($snapFile), true) : null;
+            $newSnap = [];
+            $todayIso = date('Y-m-d');
+            foreach ($data as $item) {
+                $pid = (string)($item['idPo'] ?? '');
+                if ($pid === '') continue;
+                $curDv = to_clean_code($item['donViVcPo'] ?? '');
+                $curXe = to_clean_code($item['soXePo'] ?? '');
+                $newSnap[$pid] = ['dv' => $curDv, 'xe' => $curXe];
+                if ($hasPrevSnap && is_array($prevSnap) && isset($pdo) && $pdo instanceof PDO) {
+                    $tripDate = get_shipment_date_iso($item);
+                    if ($tripDate === '' || $tripDate < $todayIso) continue;
+                    $prevDv = $prevSnap[$pid]['dv'] ?? '';
+                    $prevXe = $prevSnap[$pid]['xe'] ?? '';
+                    if ($curDv !== '' && $curDv !== $prevDv && $curDv !== 'VIETSUN') {
+                        notify_portal_dispatch($pdo, $pid, 'vendor', $item['donViVcPo'] ?? '', $item);
+                    }
+                    if ($curXe !== '' && $curXe !== $prevXe) {
+                        notify_portal_dispatch_for_trip($pdo, $pid, $item['donViVcPo'] ?? '', $item['soXePo'] ?? '', $item);
+                    }
+                }
+            }
+            @file_put_contents($snapFile, json_encode($newSnap));
+        } catch (Throwable $e) {}
         return $data;
     }
     return [];
@@ -1503,7 +1530,7 @@ function fetch_vietsun_shipments($targetDate = null, $forceRefresh = false, $inc
 // WEB PUSH NOTIFICATIONS CHO ADMIN.VIETSUN.SITE (VAPID ES256 + RFC 8291)
 // ============================================================================
 function ensure_push_schema($pdo) {
-    $flagFile = sys_get_temp_dir() . '/vietsun_push_schema_v2.flag';
+    $flagFile = sys_get_temp_dir() . '/vietsun_push_schema_v3.flag';
     if (file_exists($flagFile)) {
         return;
     }
@@ -1527,6 +1554,34 @@ function ensure_push_schema($pdo) {
                 `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 INDEX `idx_admin_level` (`admin_level`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS `portal_push_subscriptions` (
+                `id` INT AUTO_INCREMENT PRIMARY KEY,
+                `endpoint` TEXT NOT NULL,
+                `endpoint_hash` CHAR(64) NOT NULL UNIQUE,
+                `p256dh` VARCHAR(255) NOT NULL,
+                `auth_secret` VARCHAR(255) NOT NULL,
+                `target_role` VARCHAR(20) NOT NULL,
+                `target_key` VARCHAR(100) NOT NULL,
+                `target_label` VARCHAR(120) NOT NULL DEFAULT '',
+                `device_label` VARCHAR(120) NOT NULL DEFAULT '',
+                `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                INDEX `idx_portal_target` (`target_role`, `target_key`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS `portal_booking_notifications` (
+                `id` INT AUTO_INCREMENT PRIMARY KEY,
+                `id_po` VARCHAR(64) NOT NULL,
+                `target_role` VARCHAR(20) NOT NULL,
+                `target_key` VARCHAR(100) NOT NULL,
+                `payload_summary` VARCHAR(255) NOT NULL DEFAULT '',
+                `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY `uniq_po_target` (`id_po`, `target_role`, `target_key`),
+                INDEX `idx_created` (`created_at`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         ");
         $colNotifChk = $pdo->query("SHOW COLUMNS FROM `tms_pending_approvals` LIKE 'notified_at'")->fetch();
@@ -1678,12 +1733,76 @@ function wp_encrypt_payload($plaintext, $uaPublicB64u, $authSecretB64u) {
     return $header . $ciphertext . $tag;
 }
 
-function send_webpush_to_admins($pdo, $payloadArr, $isExport40 = false, $onlyEndpointHash = null) {
-    $res = ['sent' => 0, 'failed' => 0, 'removed' => 0, 'total' => 0];
-    if (!webpush_is_supported()) return $res;
+/**
+ * Sends a JSON Web Push payload to a batch of subscription rows and prunes 404/410 endpoints.
+ */
+function dispatch_webpush_batch($pdo, $subs, $payloadArr, $deleteSql) {
+    $res = ['sent' => 0, 'failed' => 0, 'removed' => 0, 'total' => count($subs)];
+    if (empty($subs) || !webpush_is_supported()) return $res;
 
     $vapid = get_or_create_vapid_keys($pdo);
     if (!$vapid) return $res;
+
+    $jsonPayload = json_encode($payloadArr, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $mh = curl_multi_init();
+    $handles = [];
+    foreach ($subs as $sub) {
+        $endpoint = $sub['endpoint'] ?? '';
+        $jwt = wp_build_vapid_jwt($endpoint, $vapid['privatePem']);
+        $body = wp_encrypt_payload($jsonPayload, $sub['p256dh'] ?? '', $sub['auth_secret'] ?? '');
+        if (!$jwt || !$body) {
+            $res['failed']++;
+            continue;
+        }
+        $ch = curl_init($endpoint);
+        curl_setopt_array($ch, [
+            CURLOPT_POST           => true,
+            CURLOPT_POSTFIELDS     => $body,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 2,
+            CURLOPT_TIMEOUT        => 3,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_HTTPHEADER     => [
+                'Content-Type: application/octet-stream',
+                'Content-Encoding: aes128gcm',
+                'TTL: 300',
+                'Urgency: high',
+                'Authorization: vapid t=' . $jwt . ', k=' . $vapid['publicKey'],
+                'Content-Length: ' . strlen($body)
+            ]
+        ]);
+        curl_multi_add_handle($mh, $ch);
+        $handles[] = ['ch' => $ch, 'sub' => $sub];
+    }
+
+    $running = null;
+    do {
+        curl_multi_exec($mh, $running);
+        if ($running) curl_multi_select($mh, 0.2);
+    } while ($running > 0);
+
+    $stDel = $pdo->prepare($deleteSql);
+    foreach ($handles as $item) {
+        $ch = $item['ch'];
+        $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        if ($code >= 200 && $code < 300) {
+            $res['sent']++;
+        } elseif ($code === 404 || $code === 410) {
+            $res['removed']++;
+            try { $stDel->execute([$item['sub']['id']]); } catch (Exception $e) {}
+        } else {
+            $res['failed']++;
+        }
+        curl_multi_remove_handle($mh, $ch);
+        curl_close($ch);
+    }
+    curl_multi_close($mh);
+    return $res;
+}
+
+function send_webpush_to_admins($pdo, $payloadArr, $isExport40 = false, $onlyEndpointHash = null) {
+    $res = ['sent' => 0, 'failed' => 0, 'removed' => 0, 'total' => 0];
+    if (!webpush_is_supported()) return $res;
 
     try {
         if ($onlyEndpointHash) {
@@ -1696,64 +1815,194 @@ function send_webpush_to_admins($pdo, $payloadArr, $isExport40 = false, $onlyEnd
         }
         $subs = $st ? $st->fetchAll() : [];
         if (empty($subs)) return $res;
-        $res['total'] = count($subs);
-
-        $jsonPayload = json_encode($payloadArr, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        $mh = curl_multi_init();
-        $handles = [];
-        foreach ($subs as $sub) {
-            $endpoint = $sub['endpoint'] ?? '';
-            $jwt = wp_build_vapid_jwt($endpoint, $vapid['privatePem']);
-            $body = wp_encrypt_payload($jsonPayload, $sub['p256dh'] ?? '', $sub['auth_secret'] ?? '');
-            if (!$jwt || !$body) {
-                $res['failed']++;
-                continue;
-            }
-            $ch = curl_init($endpoint);
-            curl_setopt_array($ch, [
-                CURLOPT_POST           => true,
-                CURLOPT_POSTFIELDS     => $body,
-                CURLOPT_RETURNTRANSFER => true,
-                CURLOPT_CONNECTTIMEOUT => 2,
-                CURLOPT_TIMEOUT        => 3,
-                CURLOPT_SSL_VERIFYPEER => true,
-                CURLOPT_HTTPHEADER     => [
-                    'Content-Type: application/octet-stream',
-                    'Content-Encoding: aes128gcm',
-                    'TTL: 300',
-                    'Urgency: high',
-                    'Authorization: vapid t=' . $jwt . ', k=' . $vapid['publicKey'],
-                    'Content-Length: ' . strlen($body)
-                ]
-            ]);
-            curl_multi_add_handle($mh, $ch);
-            $handles[] = ['ch' => $ch, 'sub' => $sub];
-        }
-
-        $running = null;
-        do {
-            curl_multi_exec($mh, $running);
-            if ($running) curl_multi_select($mh, 0.2);
-        } while ($running > 0);
-
-        $stDel = $pdo->prepare("DELETE FROM admin_push_subscriptions WHERE id = ?");
-        foreach ($handles as $item) {
-            $ch = $item['ch'];
-            $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            if ($code >= 200 && $code < 300) {
-                $res['sent']++;
-            } elseif ($code === 404 || $code === 410) {
-                $res['removed']++;
-                try { $stDel->execute([$item['sub']['id']]); } catch (Exception $e) {}
-            } else {
-                $res['failed']++;
-            }
-            curl_multi_remove_handle($mh, $ch);
-            curl_close($ch);
-        }
-        curl_multi_close($mh);
+        return dispatch_webpush_batch($pdo, $subs, $payloadArr, "DELETE FROM admin_push_subscriptions WHERE id = ?");
     } catch (Throwable $e) {}
     return $res;
+}
+
+/**
+ * Normalizes a Vendor or Driver JWT user payload into canonical push target identity.
+ */
+function resolve_portal_user_target($user) {
+    $role = strtolower(trim((string)($user['role'] ?? '')));
+    if ($role === 'vendor') {
+        $key = to_clean_code($user['vendorCode'] ?? ($user['vendorName'] ?? ''));
+        $label = normalize_vendor_name($user['vendorName'] ?? ($user['vendorCode'] ?? ''));
+        return ['role' => 'vendor', 'key' => $key, 'label' => $label];
+    }
+    if ($role === 'driver') {
+        $key = to_clean_code($user['plate'] ?? '');
+        $label = trim(($user['plate'] ?? '') . (!empty($user['driverName']) ? ' - ' . $user['driverName'] : ''));
+        return ['role' => 'driver', 'key' => $key, 'label' => $label];
+    }
+    return null;
+}
+
+/**
+ * Sends a Web Push notification to subscribed devices for a Vendor or Driver target.
+ */
+function send_webpush_to_portal_target($pdo, $targetRole, $targetKey, $payloadArr, $onlyEndpointHash = null) {
+    $res = ['sent' => 0, 'failed' => 0, 'removed' => 0, 'total' => 0];
+    if (!webpush_is_supported()) return $res;
+    $role = strtolower(trim((string)$targetRole));
+    $cleanKey = to_clean_code($targetKey);
+    if (!in_array($role, ['vendor', 'driver'], true) || ($cleanKey === '' && !$onlyEndpointHash)) return $res;
+
+    try {
+        ensure_push_schema($pdo);
+        if ($onlyEndpointHash) {
+            $st = $pdo->prepare("SELECT * FROM portal_push_subscriptions WHERE endpoint_hash = ?");
+            $st->execute([$onlyEndpointHash]);
+        } else {
+            $st = $pdo->prepare("
+                SELECT * FROM portal_push_subscriptions
+                WHERE target_role = ?
+                  AND (target_key = ? OR (CHAR_LENGTH(target_key) >= 6 AND ? LIKE CONCAT('%', target_key, '%')))
+            ");
+            $st->execute([$role, $cleanKey, $cleanKey]);
+        }
+        $subs = $st ? $st->fetchAll() : [];
+        if (empty($subs)) return $res;
+        return dispatch_webpush_batch($pdo, $subs, $payloadArr, "DELETE FROM portal_push_subscriptions WHERE id = ?");
+    } catch (Throwable $e) {}
+    return $res;
+}
+
+/**
+ * Resolves TMS vendor names or codes to registered portal vendor_code keys.
+ */
+function resolve_vendor_portal_keys($pdo, $rawVendorName) {
+    $clean = to_clean_code($rawVendorName);
+    if ($clean === '' || $clean === 'VIETSUN') return [];
+    $keys = [$clean];
+    try {
+        $st = $pdo->query("SELECT vendor_code, vendor_name FROM vendors WHERE is_active = 1");
+        if ($st) {
+            foreach ($st->fetchAll() as $vr) {
+                $vc = to_clean_code($vr['vendor_code'] ?? '');
+                $vn = to_clean_code($vr['vendor_name'] ?? '');
+                if ($vc === 'VIETSUN') continue;
+                if (($vc !== '' && ($clean === $vc || (strlen($vc) >= 3 && strpos($clean, $vc) !== false)))
+                    || ($vn !== '' && ($clean === $vn || (strlen($vn) >= 3 && strpos($clean, $vn) !== false)))) {
+                    if ($vc !== '') $keys[] = $vc;
+                    if ($vn !== '') $keys[] = $vn;
+                }
+            }
+        }
+    } catch (Throwable $e) {}
+    return array_values(array_unique(array_filter($keys)));
+}
+
+/**
+ * Sends a deduplicated dispatch notification once per booking per target role/key.
+ */
+function notify_portal_dispatch($pdo, $idPo, $targetRole, $targetKeyRaw, $tripObj = null) {
+    if (!$pdo) return false;
+    $idPo = trim((string)$idPo);
+    $role = strtolower(trim((string)$targetRole));
+    $cleanKey = to_clean_code($targetKeyRaw);
+    if ($idPo === '' || $cleanKey === '' || !in_array($role, ['vendor', 'driver'], true)) return false;
+    if ($role === 'vendor' && ($cleanKey === 'VIETSUN' || strpos($cleanKey, 'VIETSUN') === 0)) return false;
+
+    try {
+        ensure_push_schema($pdo);
+        if (!$tripObj) {
+            $all = fetch_vietsun_shipments(null, false, false);
+            foreach ($all as $t) {
+                if ((string)($t['idPo'] ?? '') === $idPo) {
+                    $tripObj = $t;
+                    break;
+                }
+            }
+        }
+        $tripDate = $tripObj ? get_shipment_date_iso($tripObj) : '';
+        if ($tripDate !== '' && $tripDate < date('Y-m-d')) {
+            return false;
+        }
+
+        $canonicalKeys = ($role === 'vendor') ? resolve_vendor_portal_keys($pdo, $targetKeyRaw) : [$cleanKey];
+        if (empty($canonicalKeys)) return false;
+        $dedupKey = $canonicalKeys[0];
+
+        $loai = (($tripObj['xuatNhapPo'] ?? 'N') === 'X') ? 'XUẤT' : 'NHẬP';
+        $size = ((int)($tripObj['cont40Po'] ?? 0) > 0) ? '40"' : '20"';
+        $kho = trim((string)(($tripObj['khoNhanHangPo'] ?? '') ?: ($tripObj['tenKhachPo'] ?? '')));
+        $khach = trim((string)($tripObj['tenKhachPo'] ?? ''));
+        $dateDisplay = $tripDate !== '' ? date('d/m', strtotime($tripDate)) : '';
+
+        $title = ($role === 'vendor')
+            ? "🚛 Điều động $loai $size • #$idPo"
+            : "🚚 Chuyến mới $loai $size • #$idPo";
+
+        $parts = [];
+        if ($dateDisplay !== '') $parts[] = "Ngày $dateDisplay";
+        if ($kho !== '') {
+            $parts[] = ($khach !== '' && $khach !== $kho) ? "$kho ($khach)" : $kho;
+        }
+        if ($role === 'vendor' && !empty($tripObj['soXePo'])) {
+            $parts[] = 'Xe: ' . trim((string)$tripObj['soXePo']);
+        }
+        if ($role === 'driver' && !empty($tripObj['soContPo'])) {
+            $parts[] = 'Cont: ' . trim((string)$tripObj['soContPo']);
+        }
+        $body = !empty($parts) ? implode(' • ', $parts) : "Bạn vừa được điều động kế hoạch #$idPo";
+
+        $stIns = $pdo->prepare("
+            INSERT IGNORE INTO portal_booking_notifications (id_po, target_role, target_key, payload_summary)
+            VALUES (?, ?, ?, ?)
+        ");
+        $stIns->execute([$idPo, $role, $dedupKey, mb_substr($body, 0, 250, 'UTF-8')]);
+        if ($stIns->rowCount() <= 0) {
+            return false;
+        }
+
+        $payload = [
+            'title'     => $title,
+            'body'      => $body,
+            'tag'       => 'vs-' . $role . '-po-' . preg_replace('/[^a-zA-Z0-9_-]/', '', $idPo),
+            'idPo'      => $idPo,
+            'role'      => $role,
+            'targetKey' => $dedupKey,
+            'tripDate'  => $tripDate,
+            'url'       => './'
+        ];
+        foreach ($canonicalKeys as $ck) {
+            send_webpush_to_portal_target($pdo, $role, $ck, $payload);
+        }
+        return true;
+    } catch (Throwable $e) {
+        return false;
+    }
+}
+
+/**
+ * Triggers dispatch notifications for vendor and/or driver fields present on a trip update.
+ */
+function notify_portal_dispatch_for_trip($pdo, $idPo, $donViVcRaw, $soXeRaw, $tripObj = null) {
+    $cleanDv = to_clean_code($donViVcRaw);
+    $cleanXe = to_clean_code($soXeRaw);
+    if ($cleanDv !== '' && $cleanDv !== 'VIETSUN') {
+        notify_portal_dispatch($pdo, $idPo, 'vendor', $donViVcRaw, $tripObj);
+    }
+    if ($cleanXe !== '') {
+        notify_portal_dispatch($pdo, $idPo, 'driver', $soXeRaw, $tripObj);
+        if ($cleanDv === '') {
+            try {
+                $st = $pdo->prepare("
+                    SELECT v.vendor_code, v.vendor_name
+                    FROM drivers d
+                    JOIN vendors v ON d.vendor_id = v.id
+                    WHERE d.assigned_plate = ? AND v.is_active = 1 AND v.vendor_code != 'VIETSUN'
+                    LIMIT 1
+                ");
+                $st->execute([$cleanXe]);
+                $vr = $st->fetch();
+                if ($vr) {
+                    notify_portal_dispatch($pdo, $idPo, 'vendor', $vr['vendor_code'] ?: $vr['vendor_name'], $tripObj);
+                }
+            } catch (Throwable $e) {}
+        }
+    }
 }
 
 // Đưa thay đổi của Vendor hoặc Tài xế vào hàng đợi chờ Điều vận duyệt (Và chặn sửa nếu đã qua ngày)
@@ -2441,7 +2690,37 @@ try {
                 }
             }
         }
-        echo push_vietsun_crud($payload);
+        $dispatchField = '';
+        $dispatchPid = '';
+        $dispatchVal = '';
+        $dispatchTripObj = null;
+        if (is_array($payload) && isset($payload['cot']) && preg_match('/<<\|(\d+)<<\|(donViVcPo|soXePo)<</', (string)$payload['cot'], $mDisp)) {
+            $dispatchPid = (string)$mDisp[1];
+            $dispatchField = (string)$mDisp[2];
+            $dispatchVal = trim((string)($payload['thongtin'] ?? ''));
+            if ($dispatchVal !== '') {
+                try {
+                    foreach (fetch_vietsun_shipments(null, false, false) as $tItem) {
+                        if ((string)($tItem['idPo'] ?? '') === $dispatchPid) {
+                            $dispatchTripObj = $tItem;
+                            break;
+                        }
+                    }
+                    if ($dispatchTripObj) {
+                        $dispatchTripObj[$dispatchField] = $dispatchVal;
+                    }
+                } catch (Throwable $e) {}
+            }
+        }
+        $crudResp = push_vietsun_crud($payload);
+        if ($dispatchPid !== '' && $dispatchVal !== '') {
+            if ($dispatchField === 'donViVcPo') {
+                notify_portal_dispatch($pdo, $dispatchPid, 'vendor', $dispatchVal, $dispatchTripObj);
+            } elseif ($dispatchField === 'soXePo') {
+                notify_portal_dispatch_for_trip($pdo, $dispatchPid, $dispatchTripObj['donViVcPo'] ?? '', $dispatchVal, $dispatchTripObj);
+            }
+        }
+        echo $crudResp;
         exit;
     }
 
@@ -3060,6 +3339,23 @@ try {
                     $newVal = normalize_vendor_name($newVal);
                 }
                 update_tms_field($idPo, $codePo, $fieldName, $newVal);
+            }
+            $fakePushTrip = [
+                'idPo'          => $idPo,
+                'codePo'        => $codePo,
+                'ngayTraHang'   => $r['trip_date'] ?? '',
+                'xuatNhapPo'    => $r['xuat_nhap'] ?? '',
+                'cont40Po'      => ((string)($r['cont_size'] ?? '') === '40') ? 1 : 0,
+                'khoNhanHangPo' => $r['khach_kho'] ?? '',
+                'soContPo'      => $changes['soContPo']['new'] ?? '',
+                'soXePo'        => $changes['soXePo']['new'] ?? '',
+                'donViVcPo'     => $changes['donViVcPo']['new'] ?? ($r['vendor_name'] ?? '')
+            ];
+            if (isset($changes['donViVcPo']['new']) && trim((string)$changes['donViVcPo']['new']) !== '') {
+                notify_portal_dispatch($pdo, $idPo, 'vendor', $changes['donViVcPo']['new'], $fakePushTrip);
+            }
+            if (isset($changes['soXePo']['new']) && trim((string)$changes['soXePo']['new']) !== '') {
+                notify_portal_dispatch_for_trip($pdo, $idPo, $fakePushTrip['donViVcPo'], $changes['soXePo']['new'], $fakePushTrip);
             }
             // Chốt cứng (Snapshot) tên tài xế thực chạy tại thời điểm duyệt đẩy TMS để bảo toàn lịch sử tính lương
             if (($r['actor_role'] ?? '') === 'DRIVER') {
@@ -5707,6 +6003,12 @@ try {
         // Chốt snapshot tài xế đang phụ trách xe tại thời điểm Chủ Vendor điều xe cho chuyến này
         if ($soXe !== '') {
             lock_trip_driver_snapshot($pdo, $idPo, $soXe, '', '', '', '', $vendorName, $currTrip);
+            $notifyTrip = is_array($currTrip) ? $currTrip : ['idPo' => $idPo, 'codePo' => $codePo];
+            $notifyTrip['soXePo'] = $soXe;
+            if (empty($notifyTrip['donViVcPo']) && $vendorName !== '') {
+                $notifyTrip['donViVcPo'] = $vendorName;
+            }
+            notify_portal_dispatch($pdo, $idPo, 'driver', $soXe, $notifyTrip);
         }
 
         echo json_encode([
@@ -5936,6 +6238,99 @@ try {
         $stmt = $pdo->prepare('UPDATE completed_bookings SET debit_rate_adjusted = ?, adjust_reason = ? WHERE id_po = ? AND vendor_name = ?');
         $stmt->execute([$adjustedRate, $reason, $idPo, $user['vendorName'] ?? '']);
         echo json_encode(['ok' => true, 'message' => 'Đã cập nhật giá cước đối soát!']);
+        exit;
+    }
+
+    // API Cấu hình & Đăng ký nhận Thông báo Đẩy (Web Push) cho Cổng Vendor (/vendor) & Tài xế (/driver)
+    if ($route === 'portal/push-config') {
+        $target = resolve_portal_user_target($user);
+        if (!$target) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => 'Chỉ tài khoản Vendor hoặc Tài xế mới được cấu hình thông báo này']);
+            exit;
+        }
+        $vapid = get_or_create_vapid_keys($pdo);
+        echo json_encode([
+            'ok'        => true,
+            'supported' => (bool)$vapid,
+            'publicKey' => $vapid['publicKey'] ?? '',
+            'role'      => $target['role'],
+            'targetKey' => $target['key']
+        ]);
+        exit;
+    }
+
+    if ($route === 'portal/push-subscribe') {
+        ensure_push_schema($pdo);
+        $target = resolve_portal_user_target($user);
+        if (!$target || $target['key'] === '') {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => 'Không xác định được tài khoản nhận thông báo!']);
+            exit;
+        }
+        $endpoint = trim((string)($jsonBody['endpoint'] ?? ''));
+        $p256dh = trim((string)($jsonBody['p256dh'] ?? ''));
+        $authSecret = trim((string)($jsonBody['auth'] ?? ''));
+        $deviceLabel = substr(trim((string)($jsonBody['deviceLabel'] ?? ($_SERVER['HTTP_USER_AGENT'] ?? ''))), 0, 120);
+
+        if ($endpoint === '' || $p256dh === '' || $authSecret === '') {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'error' => 'Thiếu thông tin Push Subscription!']);
+            exit;
+        }
+        $endpointHash = hash('sha256', $endpoint);
+        $st = $pdo->prepare("
+            INSERT INTO `portal_push_subscriptions` (`endpoint`, `endpoint_hash`, `p256dh`, `auth_secret`, `target_role`, `target_key`, `target_label`, `device_label`)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE
+                `endpoint` = VALUES(`endpoint`),
+                `p256dh` = VALUES(`p256dh`),
+                `auth_secret` = VALUES(`auth_secret`),
+                `target_role` = VALUES(`target_role`),
+                `target_key` = VALUES(`target_key`),
+                `target_label` = VALUES(`target_label`),
+                `device_label` = VALUES(`device_label`),
+                `updated_at` = CURRENT_TIMESTAMP
+        ");
+        $st->execute([$endpoint, $endpointHash, $p256dh, $authSecret, $target['role'], $target['key'], $target['label'], $deviceLabel]);
+        echo json_encode(['ok' => true, 'message' => 'Đã bật nhận thông báo kế hoạch điều động cho thiết bị này!']);
+        exit;
+    }
+
+    if ($route === 'portal/push-unsubscribe') {
+        ensure_push_schema($pdo);
+        $endpoint = trim((string)($jsonBody['endpoint'] ?? ''));
+        if ($endpoint !== '') {
+            $st = $pdo->prepare("DELETE FROM `portal_push_subscriptions` WHERE `endpoint_hash` = ?");
+            $st->execute([hash('sha256', $endpoint)]);
+        }
+        echo json_encode(['ok' => true]);
+        exit;
+    }
+
+    if ($route === 'portal/push-test') {
+        $target = resolve_portal_user_target($user);
+        if (!$target || $target['key'] === '') {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => 'Không xác định được tài khoản!']);
+            exit;
+        }
+        $endpoint = trim((string)($jsonBody['endpoint'] ?? ''));
+        $hash = $endpoint !== '' ? hash('sha256', $endpoint) : null;
+        $isVendor = ($target['role'] === 'vendor');
+        $res = send_webpush_to_portal_target($pdo, $target['role'], $target['key'], [
+            'title'     => $isVendor ? '🔔 Thử thông báo VS Vendor' : '🔔 Thử thông báo VS Tài Xế',
+            'body'      => $isVendor
+                ? 'Thông báo hoạt động tốt! Bạn sẽ nhận tin ngay khi Điều vận giao kế hoạch cho đội xe.'
+                : 'Thông báo hoạt động tốt! Bạn sẽ nhận tin ngay khi có chuyến điều động mới.',
+            'tag'       => 'vs-' . $target['role'] . '-test-' . time(),
+            'idPo'      => '',
+            'role'      => $target['role'],
+            'targetKey' => $target['key'],
+            'isTest'    => true,
+            'url'       => './'
+        ], $hash);
+        echo json_encode(['ok' => true, 'result' => $res]);
         exit;
     }
 

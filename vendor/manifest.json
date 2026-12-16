@@ -1,0 +1,19 @@
+{
+  "name": "Vietsun Vendor - Cổng Nhà Xe",
+  "short_name": "VS Vendor",
+  "description": "Cổng điều xe, gán tài xế & theo dõi kế hoạch vận tải Vietsun.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f766e",
+  "theme_color": "#0f766e",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -4,6 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#1e40af" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="VS Tài Xế" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
   <title>Tài Xế - Vietsun TMS</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -337,6 +343,54 @@
     }
 
     /* MODAL */
+    .driver-notif-btn { border: none; color: #fff; padding: 6px 9px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .driver-notif-btn.notif-on { background: #16a34a; }
+    .driver-notif-btn.notif-off { background: #d97706; }
+    .push-invite-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+      border: 1.5px solid #f59e0b;
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin: 10px 12px 0;
+      font-size: 12.5px;
+      color: #78350f;
+    }
+    .push-invite-banner.show { display: flex; }
+    .inline-new-trip-pill {
+      display: none;
+      width: 100%;
+      margin-top: 8px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1.5px solid #f59e0b;
+      background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
+      color: #92400e;
+      font-weight: 800;
+      font-size: 13px;
+      cursor: pointer;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 3px 10px rgba(245, 158, 11, 0.22);
+    }
+    .inline-new-trip-pill.show { display: flex; }
+    .trip-card.is-fresh-trip {
+      border: 2px solid #f59e0b !important;
+      box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.25), 0 8px 20px rgba(245, 158, 11, 0.14) !important;
+      background: linear-gradient(180deg, #fffbeb 0%, #ffffff 70px) !important;
+    }
+    .badge-fresh-trip {
+      background: #f59e0b;
+      color: #ffffff;
+      animation: pulseDriverFresh 1.4s ease-in-out infinite;
+    }
+    @keyframes pulseDriverFresh {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.05); }
+    }
     .modal-overlay {
       position: fixed; inset: 0; background: rgba(0,0,0,0.6);
       display: none; align-items: flex-end; justify-content: center;
@@ -478,6 +532,7 @@
       </div>
     </div>
     <div style="display:flex;gap:6px;align-items:center;">
+      <button id="btnDriverNotifSetup" class="driver-notif-btn notif-off" onclick="openDriverNotifModal()" title="Cài đặt thông báo">🔔 Bật TB</button>
       <button onclick="openChangePassModal()" style="background:rgba(255,255,255,0.2);border:none;color:#fff;padding:6px 10px;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;">🔑 Đổi MK</button>
       <button onclick="handleLogout()" style="background:rgba(255,255,255,0.15);border:none;color:#fff;padding:6px 10px;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;">Thoát</button>
     </div>
@@ -495,6 +550,21 @@
       <span style="font-size:12px;font-weight:700;color:#475569;">Ngày chạy:</span>
       <input type="date" id="driverDateInput" class="date-input" onchange="onCustomDateChange(this.value)" />
       <button onclick="loadDriverData(true)" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;padding:6px 10px;border-radius:8px;font-weight:700;font-size:12px;cursor:pointer;">🔄 Tải lại</button>
+    </div>
+    <button type="button" id="inlineDriverNewTripBtn" class="inline-new-trip-pill" onclick="jumpToFreshDriverTrip()">
+      <span id="inlineDriverNewTripText">🆕 +1 chuyến mới điều động</span>
+      <span>Xem ngay ⬇</span>
+    </button>
+  </div>
+
+  <div id="driverPushInviteBanner" class="push-invite-banner">
+    <div style="flex:1;line-height:1.35;">
+      <b id="driverPushBannerTitle">🔔 Bật thông báo nhận chuyến mới!</b>
+      <div id="driverPushBannerSub" style="font-size:11.5px;margin-top:2px;color:#92400e;">Nhận tin nhắn & chuông báo ngay khi được điều động chuyến mới.</div>
+    </div>
+    <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;">
+      <button type="button" onclick="enableDriverPushFromUi()" style="background:#d97706;color:#fff;border:none;border-radius:8px;padding:7px 10px;font-weight:800;font-size:12px;cursor:pointer;">Bật ngay</button>
+      <button type="button" onclick="dismissDriverPushBanner()" style="background:transparent;border:none;color:#92400e;font-weight:800;font-size:16px;cursor:pointer;padding:2px 4px;">✕</button>
     </div>
   </div>
 
@@ -751,6 +821,34 @@
     </div>
   </div>
 
+  <!-- MODAL: CÀI ĐẶT THÔNG BÁO TÀI XẾ -->
+  <div class="modal-overlay" id="driverNotifModal" onclick="if(event.target===this) closeModal('driverNotifModal')">
+    <div class="modal-sheet">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 style="margin:0;font-size:17px;font-weight:800;color:#1e3a8a;">🔔 Thông báo chuyến mới</h3>
+        <button type="button" onclick="closeModal('driverNotifModal')" style="background:#f1f5f9;border:none;border-radius:8px;width:30px;height:30px;font-weight:800;cursor:pointer;">✕</button>
+      </div>
+      <div id="driverNotifStatusBox" style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;font-size:13px;font-weight:700;color:#334155;margin-bottom:12px;">
+        Đang kiểm tra trạng thái thông báo...
+      </div>
+      <label style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:12px;cursor:pointer;font-size:13px;font-weight:700;">
+        <span>🔊 Chuông báo "Ting-Ting" khi mở app</span>
+        <input type="checkbox" id="driverSoundToggle" onchange="toggleDriverSoundPref(this.checked)" style="width:18px;height:18px;accent-color:#16a34a;" />
+      </label>
+      <div id="driverIosGuideBox" style="display:none;background:#eff6ff;border:1px solid #93c5fd;border-radius:10px;padding:10px 12px;font-size:12.5px;color:#1e3a8a;margin-bottom:12px;line-height:1.45;">
+        <b>📱 Hướng dẫn cho iPhone / iPad:</b><br/>
+        1. Mở trang bằng <b>Safari</b> → bấm nút <b>Chia sẻ (⬆️)</b>.<br/>
+        2. Chọn <b>Thêm vào Màn hình chính</b> (VS Tài Xế).<br/>
+        3. Mở biểu tượng <b>VS Tài Xế</b> từ màn hình chính rồi bấm <b>Bật thông báo</b>.
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <button type="button" onclick="enableDriverPushFromUi()" class="btn" style="background:#16a34a;color:#fff;padding:12px;font-size:14px;">🔔 Bật / Kích hoạt Thông báo</button>
+        <button type="button" onclick="sendDriverTestPush()" class="btn" style="background:#2563eb;color:#fff;padding:11px;font-size:13.5px;">📨 Gửi thử thông báo ngay</button>
+        <button type="button" onclick="closeModal('driverNotifModal')" class="btn" style="background:#e2e8f0;color:#334155;">Đóng</button>
+      </div>
+    </div>
+  </div>
+
   <div id="driverToast" style="display:none;position:fixed;bottom:85px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 18px;border-radius:999px;font-size:13px;font-weight:800;box-shadow:0 8px 25px rgba(0,0,0,0.3);z-index:9999;white-space:nowrap;">✅ Đã copy thông tin!</div>
 
   <script>
@@ -897,6 +995,7 @@
             currentTrips.forEach(t => { if (t.idPo && (!plateNow || toCleanPlate(t.soXePo).includes(plateNow))) tripMap[t.idPo] = t; });
             incoming.forEach(t => { if (t.idPo) tripMap[t.idPo] = t; });
             currentTrips = Object.values(tripMap);
+            detectAndNotifyNewDriverTrips(currentTrips);
             renderTrips();
           }
         }
@@ -954,6 +1053,7 @@
 
     window.addEventListener('DOMContentLoaded', () => {
       document.getElementById('driverDateInput').value = selectedDateISO;
+      initDriverNotificationSystem();
 
       // Khởi tạo Kỳ đếm chuyến cho Tab Tất cả (26 tháng này đến 25 tháng sau)
       const initKy = calculateKyRange(0);
@@ -972,9 +1072,10 @@
         const savedInfo = JSON.parse(localStorage.getItem('vs_driver_info') || 'null');
         if (savedInfo) renderDriverHeader(savedInfo);
         loadDriverData();
+        setTimeout(() => syncDriverPushSubscription(false), 900);
       }
 
-      // Tự động làm mới dữ liệu chuyến xe mỗi 30 giây khi không mở modal thao tác
+      // Tự động làm mới dữ liệu chuyến xe mỗi 15 giây khi không mở modal thao tác
       setInterval(() => {
         const t = localStorage.getItem('vs_driver_token');
         const modalOpen = document.querySelector('.modal-overlay.open');
@@ -985,12 +1086,15 @@
             loadDriverData(false);
           }
         }
-      }, 30000);
+      }, 15000);
 
       // Tự động làm mới khi tài xế mở lại ứng dụng / sáng màn hình
       document.addEventListener('visibilitychange', () => {
         const t = localStorage.getItem('vs_driver_token');
         if (!document.hidden && t) {
+          if (driverSwReg) {
+            driverSwReg.update().catch(() => {});
+          }
           if (currentDateMode === 'PERIOD') {
             loadAllTabTrips(false);
           } else {
@@ -1081,11 +1185,15 @@
 
       try {
         currentTrips = []; // Reset dữ liệu chuyến xe cũ khi đăng nhập tài xế mới
+        driverBaselineReady = false;
+        freshDriverPoSet.clear();
         localStorage.setItem('vs_driver_token', data.token);
         localStorage.setItem('vs_driver_info', JSON.stringify(data.driver));
         document.getElementById('driverLoginView').style.display = 'none';
         renderDriverHeader(data.driver);
         loadDriverData(true);
+        updateDriverNotifUi();
+        setTimeout(() => syncDriverPushSubscription(false), 600);
       } catch (err) {
         console.error('Post-login render error:', err);
       }
@@ -1123,12 +1231,15 @@
       }
     }
 
-    function handleLogout() {
+    async function handleLogout() {
       if (confirm('Bạn có muốn đăng xuất tài khoản?')) {
+        await unsubscribeDriverPushOnLogout();
         Object.keys(localStorage).forEach(k => {
           if (k.startsWith('vs_driver_')) localStorage.removeItem(k);
         });
         currentTrips = [];
+        driverBaselineReady = false;
+        freshDriverPoSet.clear();
         location.reload();
       }
     }
@@ -1166,6 +1277,7 @@
           const incoming = (data.trips || []).filter(t => !plateNow || toCleanPlate(t.soXePo).includes(plateNow));
           currentTrips = incoming;
           availableImportConts = data.importConts || [];
+          detectAndNotifyNewDriverTrips(currentTrips);
           renderDriverHeader(data.driverInfo);
           renderTrips();
           try {
@@ -1417,6 +1529,9 @@
         const tripDate = formatVNDate(tripDateIso);
         const isLocked = Boolean(t._isLocked) || (tripDateIso && tripDateIso < getLocalTodayISO(0));
         const isPending = Boolean(t._pendingApproval);
+        const isFreshTrip = freshDriverPoSet.has(String(t.idPo));
+        const freshBadge = isFreshTrip ? '<span class="badge badge-fresh-trip">🆕 CHUYẾN MỚI</span>' : '';
+        const freshClass = isFreshTrip ? 'is-fresh-trip' : '';
         const statusBadge = isLocked
           ? '<span class="badge" style="background:#fee2e2;color:#b91c1c;">🔒 Đã khóa sổ</span>'
           : (isPending ? '<span class="badge" style="background:#fef3c7;color:#b45309;">⏳ Chờ duyệt TMS</span>' : '');
@@ -1433,10 +1548,10 @@
           : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapSearchQuery || 'Việt Nam')}`;
 
         return `
-          <div class="trip-card ${typeClass}">
+          <div class="trip-card ${typeClass} ${freshClass}" id="driverCard_${t.idPo}" onclick="ackDriverFreshTrip('${t.idPo}')">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
               <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
-                ${typeBadge} ${sizeBadge} <b style="font-size:12.5px;color:#64748b;">#${t.idPo}</b> ${statusBadge}
+                ${typeBadge} ${sizeBadge} <b style="font-size:12.5px;color:#64748b;">#${t.idPo}</b> ${freshBadge} ${statusBadge}
               </div>
               <span class="badge" style="background:#f1f5f9;color:#0f172a;">📅 ${tripDate}</span>
             </div>
@@ -1804,6 +1919,448 @@
       } catch (err) {
         alert('Lỗi kết nối máy chủ!');
       }
+    }
+
+    // =========================================================================
+    // HỆ THỐNG THÔNG BÁO CHUYẾN MỚI CHO TÀI XẾ (WEB PUSH + ÂM THANH + BADGE INLINE)
+    // =========================================================================
+    let driverSwReg = null;
+    let driverPushSubscribed = false;
+    let driverBaselineReady = false;
+    const freshDriverPoSet = new Set();
+    let driverAudioCtx = null;
+
+    function getDriverNotifAccountKey() {
+      return getMyDriverPlate() || 'DEFAULT';
+    }
+
+    function getDriverNotifiedMap() {
+      try {
+        return JSON.parse(localStorage.getItem(`vs_driver_notified_pos_${getDriverNotifAccountKey()}`) || '{}') || {};
+      } catch (_) {
+        return {};
+      }
+    }
+
+    function saveDriverNotifiedMap(map) {
+      try {
+        const entries = Object.entries(map);
+        if (entries.length > 500) {
+          entries.sort((a, b) => Number(a[1] || 0) - Number(b[1] || 0));
+          const trimmed = Object.fromEntries(entries.slice(entries.length - 400));
+          localStorage.setItem(`vs_driver_notified_pos_${getDriverNotifAccountKey()}`, JSON.stringify(trimmed));
+        } else {
+          localStorage.setItem(`vs_driver_notified_pos_${getDriverNotifAccountKey()}`, JSON.stringify(map));
+        }
+      } catch (_) {}
+    }
+
+    function driverUrlBase64ToUint8Array(base64String) {
+      const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+      const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+      const rawData = window.atob(base64);
+      const outputArray = new Uint8Array(rawData.length);
+      for (let i = 0; i < rawData.length; ++i) outputArray[i] = rawData.charCodeAt(i);
+      return outputArray;
+    }
+
+    function isDriverIosNeedHomeScreen() {
+      const ua = navigator.userAgent || '';
+      const isIos = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+      return isIos && !isStandalone;
+    }
+
+    function isDriverSoundEnabled() {
+      return localStorage.getItem('vs_driver_sound') !== '0';
+    }
+
+    function toggleDriverSoundPref(enabled) {
+      localStorage.setItem('vs_driver_sound', enabled ? '1' : '0');
+      if (enabled) playDriverChime();
+    }
+
+    function playDriverChime() {
+      if (!isDriverSoundEnabled()) return;
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        if (!driverAudioCtx) driverAudioCtx = new Ctx();
+        if (driverAudioCtx.state === 'suspended') driverAudioCtx.resume().catch(() => {});
+        const now = driverAudioCtx.currentTime;
+        [880, 1174.66].forEach((freq, idx) => {
+          const osc = driverAudioCtx.createOscillator();
+          const gain = driverAudioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+          gain.gain.setValueAtTime(0.001, now + idx * 0.14);
+          gain.gain.exponentialRampToValueAtTime(0.18, now + idx * 0.14 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.34);
+          osc.connect(gain);
+          gain.connect(driverAudioCtx.destination);
+          osc.start(now + idx * 0.14);
+          osc.stop(now + idx * 0.14 + 0.36);
+        });
+      } catch (_) {}
+    }
+
+    function initDriverNotificationSystem() {
+      const sndToggle = document.getElementById('driverSoundToggle');
+      if (sndToggle) sndToggle.checked = isDriverSoundEnabled();
+
+      if ('serviceWorker' in navigator) {
+        const hadController = Boolean(navigator.serviceWorker.controller);
+        let reloadingForSw = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (hadController && !reloadingForSw) {
+            reloadingForSw = true;
+            location.reload();
+          }
+        });
+        navigator.serviceWorker.register('./sw.js?v=1', { updateViaCache: 'none' }).then((reg) => {
+          driverSwReg = reg;
+          reg.update().catch(() => {});
+          reg.getSubscription().then((sub) => {
+            driverPushSubscribed = Boolean(sub);
+            updateDriverNotifUi();
+          }).catch(() => {});
+        }).catch(() => {});
+
+        navigator.serviceWorker.addEventListener('message', (event) => {
+          const msg = event.data || {};
+          if (msg.type === 'VS_PUSH_RECEIVED') {
+            const token = localStorage.getItem('vs_driver_token');
+            if (token && msg.payload && !msg.payload.isTest) {
+              if (currentDateMode === 'PERIOD') loadAllTabTrips(false);
+              else loadDriverData(false);
+            }
+          } else if (msg.type === 'VS_NOTIFICATION_CLICK') {
+            const d = msg.data || {};
+            if (d.idPo) {
+              jumpToFreshDriverTrip(String(d.idPo), d.tripDate || '');
+            }
+          }
+        });
+
+        setInterval(() => {
+          if (driverSwReg) driverSwReg.update().catch(() => {});
+        }, 300000);
+      }
+      updateDriverNotifUi();
+    }
+
+    function updateDriverNotifUi() {
+      const btn = document.getElementById('btnDriverNotifSetup');
+      const banner = document.getElementById('driverPushInviteBanner');
+      const bannerTitle = document.getElementById('driverPushBannerTitle');
+      const bannerSub = document.getElementById('driverPushBannerSub');
+      const statusBox = document.getElementById('driverNotifStatusBox');
+      const iosBox = document.getElementById('driverIosGuideBox');
+      const perm = ('Notification' in window) ? Notification.permission : 'unsupported';
+      const iosNeedHs = isDriverIosNeedHomeScreen();
+      const token = localStorage.getItem('vs_driver_token');
+      const dismissed = sessionStorage.getItem('vs_driver_push_banner_dismissed') === '1';
+
+      if (iosBox) iosBox.style.display = iosNeedHs ? 'block' : 'none';
+
+      const isActive = (perm === 'granted' && driverPushSubscribed);
+      if (btn) {
+        if (isActive) {
+          btn.className = 'driver-notif-btn notif-on';
+          btn.innerHTML = '🔔 Bật';
+        } else {
+          btn.className = 'driver-notif-btn notif-off';
+          btn.innerHTML = '🔔 Bật TB';
+        }
+      }
+
+      if (statusBox) {
+        if (iosNeedHs) {
+          statusBox.innerHTML = '🔵 <b>iPhone / iPad Safari:</b> Cần "Thêm vào Màn hình chính" trước để nhận thông báo nền.';
+        } else if (perm === 'denied') {
+          statusBox.innerHTML = '🔴 <b>Quyền thông báo đang bị chặn</b> trong trình duyệt. Vui lòng bật lại trong Cài đặt trang web.';
+        } else if (isActive) {
+          statusBox.innerHTML = '🟢 <b>Đã bật thông báo chuyến mới!</b> Máy sẽ rung & báo ngay khi có lệnh điều xe.';
+        } else if (perm === 'granted') {
+          statusBox.innerHTML = '🟡 <b>Đã cấp quyền</b> nhưng chưa kích hoạt đồng bộ đẩy. Bấm "Bật / Kích hoạt Thông báo" bên dưới.';
+        } else {
+          statusBox.innerHTML = '🟡 <b>Chưa bật thông báo nền.</b> Hãy bấm nút bên dưới để nhận lệnh điều xe tức thì.';
+        }
+      }
+
+      if (banner) {
+        if (!token || isActive || dismissed || perm === 'denied') {
+          banner.classList.remove('show');
+        } else {
+          if (iosNeedHs && bannerTitle && bannerSub) {
+            bannerTitle.textContent = '📱 Cài app VS Tài Xế để nhận thông báo!';
+            bannerSub.textContent = 'Trên iPhone: bấm Chia sẻ (⬆️) → Thêm vào Màn hình chính rồi bật 🔔 TB.';
+          } else if (bannerTitle && bannerSub) {
+            bannerTitle.textContent = '🔔 Bật thông báo nhận chuyến mới!';
+            bannerSub.textContent = 'Nhận tin nhắn & chuông báo ngay khi được điều động chuyến mới.';
+          }
+          banner.classList.add('show');
+        }
+      }
+    }
+
+    function dismissDriverPushBanner() {
+      sessionStorage.setItem('vs_driver_push_banner_dismissed', '1');
+      updateDriverNotifUi();
+    }
+
+    function openDriverNotifModal() {
+      updateDriverNotifUi();
+      const m = document.getElementById('driverNotifModal');
+      if (m) m.classList.add('open');
+    }
+
+    async function syncDriverPushSubscription(interactive = false) {
+      const token = localStorage.getItem('vs_driver_token');
+      if (!token || !('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+        updateDriverNotifUi();
+        return false;
+      }
+      if (isDriverIosNeedHomeScreen()) {
+        if (interactive) {
+          alert('Trên iPhone/iPad: Vui lòng bấm Chia sẻ (⬆️) ở Safari → chọn "Thêm vào Màn hình chính", sau đó mở biểu tượng VS Tài Xế để bật thông báo.');
+        }
+        updateDriverNotifUi();
+        return false;
+      }
+
+      try {
+        let perm = Notification.permission;
+        if (perm === 'default' && interactive) {
+          perm = await Notification.requestPermission();
+        }
+        if (perm !== 'granted') {
+          if (interactive && perm === 'denied') {
+            alert('Trình duyệt đang chặn quyền Thông báo. Vui lòng vào Cài đặt trang web cho phép Thông báo rồi thử lại.');
+          }
+          driverPushSubscribed = false;
+          updateDriverNotifUi();
+          return false;
+        }
+
+        const reg = driverSwReg || await navigator.serviceWorker.ready;
+        driverSwReg = reg;
+
+        const cfgRes = await fetch(`${API_BASE}/portal/push-config`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const cfg = await cfgRes.json();
+        if (!cfg.ok || !cfg.publicKey) {
+          updateDriverNotifUi();
+          return false;
+        }
+
+        let sub = await reg.pushManager.getSubscription();
+        if (!sub) {
+          sub = await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: driverUrlBase64ToUint8Array(cfg.publicKey)
+          });
+        }
+        const subJson = sub.toJSON();
+        const saveRes = await fetch(`${API_BASE}/portal/push-subscribe`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            endpoint: sub.endpoint,
+            p256dh: subJson.keys ? subJson.keys.p256dh : '',
+            auth: subJson.keys ? subJson.keys.auth : '',
+            deviceLabel: navigator.userAgent.slice(0, 120)
+          })
+        });
+        const saveData = await saveRes.json();
+        driverPushSubscribed = Boolean(saveData.ok);
+        updateDriverNotifUi();
+        if (interactive && driverPushSubscribed) {
+          showDriverToast('🔔 Đã bật thông báo chuyến mới!');
+        }
+        return driverPushSubscribed;
+      } catch (err) {
+        console.warn('Driver push subscribe error:', err);
+        updateDriverNotifUi();
+        return false;
+      }
+    }
+
+    async function enableDriverPushFromUi() {
+      playDriverChime();
+      await syncDriverPushSubscription(true);
+    }
+
+    async function unsubscribeDriverPushOnLogout() {
+      const token = localStorage.getItem('vs_driver_token');
+      try {
+        if (!('serviceWorker' in navigator)) return;
+        const reg = driverSwReg || await navigator.serviceWorker.getRegistration();
+        if (!reg || !reg.pushManager) return;
+        const sub = await reg.pushManager.getSubscription();
+        if (sub) {
+          const endpoint = sub.endpoint;
+          if (token) {
+            await fetch(`${API_BASE}/portal/push-unsubscribe`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+              },
+              body: JSON.stringify({ endpoint })
+            }).catch(() => {});
+          }
+          await sub.unsubscribe().catch(() => {});
+        }
+        driverPushSubscribed = false;
+      } catch (_) {}
+    }
+
+    async function sendDriverTestPush() {
+      const token = localStorage.getItem('vs_driver_token');
+      if (!token) return;
+      const ok = await syncDriverPushSubscription(true);
+      if (!ok) return;
+      try {
+        const reg = driverSwReg || await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.getSubscription();
+        const res = await fetch(`${API_BASE}/portal/push-test`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({ endpoint: sub ? sub.endpoint : '' })
+        });
+        const data = await res.json();
+        if (data.ok && data.result && data.result.sent > 0) {
+          showDriverToast('📨 Đã gửi thông báo thử nghiệm!');
+        } else {
+          alert('Đã gửi yêu cầu thử nghiệm (Kết quả: ' + JSON.stringify(data.result || data) + ').');
+        }
+      } catch (err) {
+        alert('Không thể gửi thông báo thử nghiệm: ' + err.message);
+      }
+    }
+
+    function detectAndNotifyNewDriverTrips(trips) {
+      if (!Array.isArray(trips)) return;
+      const todayIso = getLocalTodayISO(0);
+      const map = getDriverNotifiedMap();
+      const nowMs = Date.now();
+      const upcomingTrips = trips.filter(t => {
+        const pid = String(t.idPo || '').trim();
+        if (!pid) return false;
+        const td = getTripDateISO(t);
+        return !td || td >= todayIso;
+      });
+
+      if (!driverBaselineReady) {
+        upcomingTrips.forEach(t => {
+          const pid = String(t.idPo);
+          if (!map[pid]) map[pid] = nowMs;
+        });
+        saveDriverNotifiedMap(map);
+        driverBaselineReady = true;
+        updateDriverFreshPill();
+        return;
+      }
+
+      const newlyArrived = [];
+      upcomingTrips.forEach(t => {
+        const pid = String(t.idPo);
+        if (!map[pid]) {
+          map[pid] = nowMs;
+          freshDriverPoSet.add(pid);
+          newlyArrived.push(t);
+        }
+      });
+
+      if (newlyArrived.length > 0) {
+        saveDriverNotifiedMap(map);
+        playDriverChime();
+        if (document.hidden && !driverPushSubscribed && 'Notification' in window && Notification.permission === 'granted' && driverSwReg) {
+          const first = newlyArrived[0];
+          const loai = first.xuatNhapPo === 'X' ? 'XUẤT' : 'NHẬP';
+          const kho = getCleanWarehouseName(first) || '';
+          const title = newlyArrived.length === 1
+            ? `🚚 Chuyến mới ${loai} • #${first.idPo}`
+            : `🚚 Bạn có ${newlyArrived.length} chuyến mới được điều động`;
+          const body = newlyArrived.length === 1
+            ? `${kho}${first.soContPo ? ' • Cont: ' + first.soContPo : ''}`
+            : `Chạm để xem ${newlyArrived.length} chuyến mới trên VS Tài Xế`;
+          driverSwReg.showNotification(title, {
+            body,
+            icon: './icon.svg',
+            badge: './icon.svg',
+            tag: `vs-driver-po-${first.idPo}`,
+            renotify: false,
+            data: { url: './', idPo: String(first.idPo), tripDate: getTripDateISO(first) }
+          }).catch(() => {});
+        }
+      }
+      updateDriverFreshPill();
+    }
+
+    function updateDriverFreshPill() {
+      const btn = document.getElementById('inlineDriverNewTripBtn');
+      const txt = document.getElementById('inlineDriverNewTripText');
+      const count = freshDriverPoSet.size;
+      if (btn && txt) {
+        if (count > 0) {
+          txt.textContent = `🆕 +${count} chuyến mới điều động`;
+          btn.classList.add('show');
+        } else {
+          btn.classList.remove('show');
+        }
+      }
+      document.title = count > 0 ? `(${count}) Tài Xế - Vietsun TMS` : 'Tài Xế - Vietsun TMS';
+      if (navigator.setAppBadge) {
+        if (count > 0) navigator.setAppBadge(count).catch(() => {});
+        else navigator.clearAppBadge().catch(() => {});
+      }
+    }
+
+    function jumpToFreshDriverTrip(specificIdPo = '', specificDate = '') {
+      const targetId = specificIdPo || Array.from(freshDriverPoSet)[freshDriverPoSet.size - 1];
+      if (!targetId) return;
+      const trip = currentTrips.find(t => String(t.idPo) === String(targetId));
+      const td = specificDate || (trip ? getTripDateISO(trip) : '');
+      const todayIso = getLocalTodayISO(0);
+      const tmrIso = getLocalTodayISO(1);
+      if (td === todayIso) setDateMode('TODAY');
+      else if (td === tmrIso) setDateMode('TOMORROW');
+      else if (td) {
+        onCustomDateChange(td);
+        const dIn = document.getElementById('driverDateInput');
+        if (dIn) dIn.value = td;
+      }
+      if (typeof switchTab === 'function') switchTab('ALL');
+      contSizeFilter = 'ALL';
+      renderTrips();
+      setTimeout(() => {
+        const card = document.getElementById(`driverCard_${targetId}`);
+        if (card) {
+          card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }, 140);
+    }
+
+    function ackDriverFreshTrip(idPo) {
+      const pid = String(idPo || '');
+      if (!freshDriverPoSet.has(pid)) return;
+      freshDriverPoSet.delete(pid);
+      const card = document.getElementById(`driverCard_${pid}`);
+      if (card) {
+        card.classList.remove('is-fresh-trip');
+        const badge = card.querySelector('.badge-fresh-trip');
+        if (badge) badge.remove();
+      }
+      updateDriverFreshPill();
     }
   </script>
 </body>
