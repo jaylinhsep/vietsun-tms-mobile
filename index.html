@@ -2628,14 +2628,13 @@
             </div>
 
             <div class="form-group full" id="grp_nhanVienGnkdPo" style="display:none;">
-              <label><span>👤 Nhân viên kiểm đếm / GNKĐ</span></label>
+              <label><span>👤 GNKĐ</span></label>
               <input
                 type="text"
                 class="form-control"
                 id="inp_nhanVienGnkdPo"
                 readonly
-                disabled
-                style="background:#f8fafc;color:#1e40af;font-weight:700;cursor:default;"
+                style="background:#fef08a;color:#dc2626;-webkit-text-fill-color:#dc2626;border-color:#f59e0b;font-weight:800;cursor:default;"
               />
             </div>
           </div>
