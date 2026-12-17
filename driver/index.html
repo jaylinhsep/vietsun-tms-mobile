@@ -761,7 +761,16 @@
       <!-- SỐ SEAL -->
       <div class="form-group">
         <label style="font-weight:700;font-size:13px;margin-bottom:4px;display:block;">Số Seal</label>
-        <input type="text" id="modalSoSeal" class="form-control" placeholder="VD: 678504" style="font-weight:700;" />
+        <input
+          type="text"
+          id="modalSoSeal"
+          class="form-control"
+          placeholder="VD: VS123456 (viết hoa, liền không dấu cách)"
+          style="text-transform:uppercase;font-weight:700;letter-spacing:0.5px;"
+          autocomplete="off"
+          oninput="formatDriverSealInput(this)"
+          onblur="formatDriverSealInput(this)"
+        />
       </div>
 
       <div class="btn-row" style="margin-top:16px;">
@@ -1800,12 +1809,24 @@
       });
     }
 
+    function cleanSealValue(val) {
+      return (val || '').replace(/\s+/g, '').toUpperCase();
+    }
+
+    function formatDriverSealInput(inp) {
+      if (!inp) return;
+      const clean = cleanSealValue(inp.value);
+      if (inp.value !== clean) {
+        inp.value = clean;
+      }
+    }
+
     function openUpdateModal(idPo, codePo, soCont, soSeal, cangDen, noiLayCont, bookingSize) {
       document.getElementById('modalPoId').value = idPo;
       document.getElementById('modalCodePo').value = codePo;
       const cleanCont = (soCont || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
       document.getElementById('modalSoCont').value = cleanCont;
-      document.getElementById('modalSoSeal').value = soSeal || '';
+      document.getElementById('modalSoSeal').value = cleanSealValue(soSeal);
       document.getElementById('modalCangDen').value = cangDen || '';
       document.getElementById('modalPortTime').value = '';
       document.getElementById('modalBookingSize').value = bookingSize || '20';
@@ -1834,7 +1855,7 @@
       const codePo = document.getElementById('modalCodePo').value;
       const rawCont = document.getElementById('modalSoCont').value;
       const soCont = (rawCont || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-      const soSeal = document.getElementById('modalSoSeal').value.trim();
+      const soSeal = cleanSealValue(document.getElementById('modalSoSeal').value);
       const noiLayCont = document.getElementById('modalNoiLayCont').value.trim();
       const cangDen = document.getElementById('modalCangDen').value.trim();
       const portTime = document.getElementById('modalPortTime').value.trim();

@@ -5891,7 +5891,7 @@ try {
             $fieldsToQueue['soContPo'] = $cleanCont;
         }
         if (isset($jsonBody['soSeal'])) {
-            $fieldsToQueue['soSealPo'] = trim($jsonBody['soSeal']);
+            $fieldsToQueue['soSealPo'] = strtoupper(preg_replace('/\s+/u', '', (string)$jsonBody['soSeal']));
         }
         if (isset($jsonBody['noiLayCont']) && trim($jsonBody['noiLayCont']) !== '') {
             $fieldsToQueue['noiLayContPo'] = strtoupper(trim($jsonBody['noiLayCont']));
