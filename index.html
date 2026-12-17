@@ -2626,6 +2626,18 @@
                 onchange="saveWarehouseGpsLink()"
               />
             </div>
+
+            <div class="form-group full" id="grp_nhanVienGnkdPo" style="display:none;">
+              <label><span>👤 Nhân viên kinh doanh / GNKĐ</span></label>
+              <input
+                type="text"
+                class="form-control"
+                id="inp_nhanVienGnkdPo"
+                readonly
+                disabled
+                style="background:#f8fafc;color:#1e40af;font-weight:700;cursor:default;"
+              />
+            </div>
           </div>
         </form>
       </div>
@@ -4212,6 +4224,42 @@
     setTimeout(() => { loadPklPrintLogsFromServer(); }, 550);
 
     let gpsMapsCache = { byPo: {}, byKhoAddr: {}, byKho: {}, byAddr: {} };
+    let gnkdMapCache = {};
+
+    function isValidGnkdName(val) {
+      const v = String(val || "").trim();
+      if (!v || v === "." || v === "--") return false;
+      const low = v.toLowerCase();
+      return low !== "không" && low !== "khong" && low !== "none" && low !== "null";
+    }
+
+    async function loadGnkdMapFromServer(force = false) {
+      try {
+        const url = force ? "/api/index.php?route=gnkd_map&refresh=1" : "/api/index.php?route=gnkd_map";
+        const resp = await fetch(url, { cache: "no-store" });
+        if (!resp.ok) return;
+        const data = await resp.json();
+        if (data && data.ok && data.gnkdMap && typeof data.gnkdMap === "object") {
+          gnkdMapCache = data.gnkdMap;
+          if (currentEditingPo) {
+            const pid = String(currentEditingPo.idPo || "");
+            const gnkdVal = currentEditingPo.nhanVienGnkdPo || gnkdMapCache[pid] || "";
+            const grpGnkd = document.getElementById("grp_nhanVienGnkdPo");
+            const inpGnkd = document.getElementById("inp_nhanVienGnkdPo");
+            if (grpGnkd && inpGnkd) {
+              if (isValidGnkdName(gnkdVal)) {
+                inpGnkd.value = String(gnkdVal).trim();
+                grpGnkd.style.display = "block";
+              } else {
+                inpGnkd.value = "";
+                grpGnkd.style.display = "none";
+              }
+            }
+          }
+        }
+      } catch (_) {}
+    }
+    setTimeout(() => { loadGnkdMapFromServer(false); }, 800);
 
     async function loadWarehouseGpsFromServer() {
       try {
@@ -5465,6 +5513,19 @@
         lastSavedGpsSignature = "";
         inpGpsEl.value = resolveGpsLinkForPo(po);
         updateGpsPreviewLink();
+      }
+
+      const grpGnkdEl = document.getElementById("grp_nhanVienGnkdPo");
+      const inpGnkdEl = document.getElementById("inp_nhanVienGnkdPo");
+      if (grpGnkdEl && inpGnkdEl) {
+        const gnkdVal = po.nhanVienGnkdPo || gnkdMapCache[String(po.idPo)] || "";
+        if (isValidGnkdName(gnkdVal)) {
+          inpGnkdEl.value = String(gnkdVal).trim();
+          grpGnkdEl.style.display = "block";
+        } else {
+          inpGnkdEl.value = "";
+          grpGnkdEl.style.display = "none";
+        }
       }
 
       // Clear status styling

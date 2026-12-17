@@ -2396,6 +2396,78 @@ try {
         unset($tr);
     };
 
+    if ($route === 'gnkd_map' || $route === 'api/gnkd_map') {
+        $force = !empty($_GET['refresh']);
+        $gnkdCacheFile = sys_get_temp_dir() . '/vietsun_gnkd_map_v1.json';
+
+        $buildGnkdMap = function($pdo) use ($gnkdCacheFile) {
+            $map = [];
+            $isValidGnkd = function($val) {
+                $v = trim((string)$val);
+                if ($v === '' || $v === '.' || $v === '--') return false;
+                $low = mb_strtolower($v, 'UTF-8');
+                if ($low === 'không' || $low === 'khong' || $low === 'none' || $low === 'null') return false;
+                return true;
+            };
+
+            // 1. Lấy sẵn từ cache Kế toán VS trong MySQL (rất nhanh, không chạm TMS gốc)
+            try {
+                $tbl = $pdo->query("SHOW TABLES LIKE 'tms_ketoan_bookings_cache'")->fetchColumn();
+                if ($tbl) {
+                    $st = $pdo->query("SELECT id_po, JSON_UNQUOTE(JSON_EXTRACT(payload_json, '$.nhanVienGnkdPo')) AS nv FROM tms_ketoan_bookings_cache WHERE trip_date >= DATE_SUB(CURDATE(), INTERVAL 45 DAY)");
+                    if ($st) {
+                        foreach ($st->fetchAll() as $r) {
+                            $pid = (string)($r['id_po'] ?? '');
+                            $nv = trim((string)($r['nv'] ?? ''));
+                            if ($pid !== '' && $isValidGnkd($nv)) {
+                                $map[$pid] = $nv;
+                            }
+                        }
+                    }
+                }
+            } catch (Exception $e) {}
+
+            // 2. Lấy thêm các lô mới phát sinh trong cửa sổ ngắn 14 ngày quanh hôm nay từ TMS gốc (cv=5)
+            try {
+                $startD = date('Y-m-d', time() - 7 * 86400);
+                $endD   = date('Y-m-d', time() + 7 * 86400);
+                $cv5 = fetch_tms_ketoan_cv5_map($startD, $endD);
+                foreach ($cv5 as $pid => $info) {
+                    $nv = trim((string)($info['nhanVienGnkdPo'] ?? ''));
+                    if ($isValidGnkd($nv)) {
+                        $map[(string)$pid] = $nv;
+                    }
+                }
+            } catch (Exception $e) {}
+
+            $out = ['ok' => true, 'gnkdMap' => $map, 'updatedAt' => date('c')];
+            @file_put_contents($gnkdCacheFile, json_encode($out, JSON_UNESCAPED_UNICODE));
+            return $out;
+        };
+
+        if (!$force && file_exists($gnkdCacheFile) && filesize($gnkdCacheFile) > 10) {
+            $age = time() - filemtime($gnkdCacheFile);
+            if ($age < 300) {
+                readfile($gnkdCacheFile);
+                exit;
+            }
+            if ($age < 86400) {
+                @ignore_user_abort(true);
+                readfile($gnkdCacheFile);
+                if (function_exists('fastcgi_finish_request')) {
+                    fastcgi_finish_request();
+                } else {
+                    @ob_end_flush();
+                    @flush();
+                }
+                $buildGnkdMap($pdo);
+                exit;
+            }
+        }
+        echo json_encode($buildGnkdMap($pdo), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
     if ($route === 'warehouse_gps' || $route === 'api/warehouse_gps') {
         $maps = $loadGpsMaps($pdo);
         echo json_encode(['ok' => true] + $maps);
