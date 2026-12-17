@@ -2628,7 +2628,7 @@
             </div>
 
             <div class="form-group full" id="grp_nhanVienGnkdPo" style="display:none;">
-              <label><span>👤 Nhân viên kinh doanh / GNKĐ</span></label>
+              <label><span>👤 Nhân viên kiểm đếm / GNKĐ</span></label>
               <input
                 type="text"
                 class="form-control"
