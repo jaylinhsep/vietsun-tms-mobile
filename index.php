@@ -2242,6 +2242,12 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
           <span id="bulkCarrierText">VIETSUN</span>
           <span style="font-size:10px;margin-left:2px;">▾</span>
         </div>
+        <button type="button" class="btn-bulk-exit" id="btnBulkFilterPrinted" onclick="setBulkPrintStatusFilter('PRINTED')" style="background:#f0fdf4;color:#15803d;border-color:#86efac;font-weight:700;" title="Lọc các dòng xanh (Đã in PKL)">
+          🟢 Đã in (<span id="bulkPrintedCount">0</span>)
+        </button>
+        <button type="button" class="btn-bulk-exit" id="btnBulkFilterUnprinted" onclick="setBulkPrintStatusFilter('UNPRINTED')" style="background:#fffbeb;color:#b45309;border-color:#fcd34d;font-weight:700;" title="Lọc các dòng vàng (Chưa in PKL)">
+          🟡 Chưa in (<span id="bulkUnprintedCount">0</span>)
+        </button>
         <button type="button" class="btn-bulk-execute" id="btnBulkExecute" onclick="executeBulkPrint()" title="Bấm để in tất cả phiếu đã chọn">
           <span style="font-size:15px;">🖨️</span>
           <span>Print All (<strong id="bulkSelectedCount">0</strong>)</span>
@@ -3876,6 +3882,23 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
           }
           return true;
         });
+
+        // Đếm số dòng Xanh (Đã in) & Vàng (Chưa in) và lọc theo nút đang chọn
+        let pCnt = 0, uCnt = 0;
+        filteredShipments.forEach(item => {
+          const hasLog = !!(typeof pklPrintLogsMap !== "undefined" && pklPrintLogsMap[String(item.idPo)] && pklPrintLogsMap[String(item.idPo)].length > 0);
+          if (hasLog) pCnt++; else uCnt++;
+        });
+        const elPCnt = document.getElementById("bulkPrintedCount");
+        const elUCnt = document.getElementById("bulkUnprintedCount");
+        if (elPCnt) elPCnt.textContent = pCnt;
+        if (elUCnt) elUCnt.textContent = uCnt;
+
+        if (state.bulkPrintStatusFilter === "PRINTED") {
+          filteredShipments = filteredShipments.filter(item => !!(typeof pklPrintLogsMap !== "undefined" && pklPrintLogsMap[String(item.idPo)] && pklPrintLogsMap[String(item.idPo)].length > 0));
+        } else if (state.bulkPrintStatusFilter === "UNPRINTED") {
+          filteredShipments = filteredShipments.filter(item => !(typeof pklPrintLogsMap !== "undefined" && pklPrintLogsMap[String(item.idPo)] && pklPrintLogsMap[String(item.idPo)].length > 0));
+        }
       }
 
       // Ưu tiên các dòng chưa có Đơn vị V/C và Số xe lên top đầu; các dòng Hàng Nhập đã tick cột TT (đã in BB) nằm dưới cùng giống TMS gốc
@@ -4145,7 +4168,7 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
             localStorage.setItem("vs_pkl_print_logs_v1", JSON.stringify(pklPrintLogsMap));
           } catch (_) {}
           if (allShipments.length > 0 && state.xuatNhap === "X") {
-            renderShipmentList();
+            if (state.bulkMode) { applyFilters(); } else { renderShipmentList(); }
           }
         }
       } catch (_) {}
@@ -9058,6 +9081,8 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
       }
 
       state.bulkSelectedIds = new Set();
+      state.bulkPrintStatusFilter = "ALL";
+      updateBulkPrintStatusButtonsUI();
       applyFilters();
 
       // Mặc định tick chọn tất cả các dòng tìm thấy theo ĐVVT được lọc
@@ -9080,11 +9105,39 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
     function exitBulkPrintMode() {
       state.bulkMode = false;
       state.bulkCarrier = null;
+      state.bulkPrintStatusFilter = "ALL";
       if (state.bulkSelectedIds) state.bulkSelectedIds.clear();
       closeBulkDropdown();
+      updateBulkPrintStatusButtonsUI();
       updateBulkControlsUI();
       applyFilters();
       showToast("Đã thoát chế độ in hàng loạt.", "info");
+    }
+
+    function setBulkPrintStatusFilter(mode) {
+      state.bulkPrintStatusFilter = (state.bulkPrintStatusFilter === mode) ? "ALL" : mode;
+      updateBulkPrintStatusButtonsUI();
+      applyFilters();
+      updateBulkHeaderCheckbox();
+      updateBulkSelectedCount();
+    }
+
+    function updateBulkPrintStatusButtonsUI() {
+      const btnP = document.getElementById("btnBulkFilterPrinted");
+      const btnU = document.getElementById("btnBulkFilterUnprinted");
+      const cur = state.bulkPrintStatusFilter || "ALL";
+      if (btnP) {
+        const activeP = cur === "PRINTED";
+        btnP.style.background = activeP ? "#16a34a" : "#f0fdf4";
+        btnP.style.color = activeP ? "#ffffff" : "#15803d";
+        btnP.style.borderColor = activeP ? "#15803d" : "#86efac";
+      }
+      if (btnU) {
+        const activeU = cur === "UNPRINTED";
+        btnU.style.background = activeU ? "#d97706" : "#fffbeb";
+        btnU.style.color = activeU ? "#ffffff" : "#b45309";
+        btnU.style.borderColor = activeU ? "#b45309" : "#fcd34d";
+      }
     }
 
     function onToggleBulkItem(idPo, isChecked) {
