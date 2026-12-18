@@ -837,6 +837,18 @@
       transform: scale(0.93);
     }
 
+    .fab-pkl-print-btn {
+      background: linear-gradient(135deg, #059669 0%, #16a34a 100%);
+      border-color: #15803d;
+      color: #ffffff;
+      box-shadow: 0 6px 18px rgba(22, 163, 74, 0.42);
+    }
+
+    .fab-pkl-print-btn .fab-size-cnt {
+      background: rgba(255, 255, 255, 0.22);
+      color: #ffffff;
+    }
+
     .fab-size-lbl {
       font-size: 13px;
       font-weight: 800;
@@ -2255,6 +2267,10 @@
 
   <!-- FLOATING 20' / 40' CONTAINER SIZE FILTER DOCK (BOTTOM RIGHT) -->
   <div class="floating-size-dock" id="floatingSizeDock">
+    <button type="button" class="fab-size-btn fab-pkl-print-btn" id="fabMobileBulkPkl" onclick="openMobileBulkPklModal()" style="display:none;" title="Xuất tách file PKL riêng lẻ & gửi Zalo (Tối đa 10 PKL)">
+      <span class="fab-size-lbl" style="font-size:15px;">🖨️</span>
+      <span class="fab-size-cnt" id="fabMobileBulkPklLbl">PKL</span>
+    </button>
     <button type="button" class="fab-size-btn" id="fabSize20" onclick="toggleContSizeFilter('20')" title="Bấm để lọc Cont 20' (Bấm lại để bỏ lọc)">
       <span class="fab-size-lbl">20'</span>
       <span class="fab-size-cnt" id="fabCount20">0</span>
@@ -2689,6 +2705,39 @@
         </button>
         <button type="button" class="btn-primary-lg" onclick="printPklCanvas()">
           🖨️ In Phiếu PKL
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL XUẤT & GỬI ZALO NHIỀU PKL TRÊN MOBILE (TỐI ĐA 10 PKL) -->
+  <div class="modal-backdrop" id="mobileBulkPklModal" onclick="if(event.target===this) closeMobileBulkPklModal()">
+    <div class="bottom-sheet" style="max-height:92vh;">
+      <div class="sheet-header">
+        <div>
+          <div class="sheet-title">🖨️ Xuất & Gửi Nhiều PKL (Zalo)</div>
+          <div style="font-size:12px;color:#475569;margin-top:2px;">Tách từng file PDF riêng lẻ & gửi 1 lần (Tối đa <b>10 PKL</b>)</div>
+        </div>
+        <button class="sheet-close" onclick="closeMobileBulkPklModal()">✕</button>
+      </div>
+      <div class="sheet-body" style="padding:10px 12px;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;align-items:center;justify-content:space-between;">
+          <div style="display:flex;gap:5px;flex-wrap:wrap;">
+            <button type="button" class="mini-btn mob-pkl-flt active" data-flt="ALL" onclick="setMobileBulkPklFilter('ALL')" style="padding:5px 9px;border-radius:999px;font-size:11.5px;border:1px solid #cbd5e1;background:#1e3a8a;color:#fff;font-weight:700;">Tất cả</button>
+            <button type="button" class="mini-btn mob-pkl-flt" data-flt="UNPRINTED" onclick="setMobileBulkPklFilter('UNPRINTED')" style="padding:5px 9px;border-radius:999px;font-size:11.5px;border:1px solid #cbd5e1;background:#fff;color:#334155;font-weight:700;">Chưa in</button>
+            <button type="button" class="mini-btn mob-pkl-flt" data-flt="VIETSUN" onclick="setMobileBulkPklFilter('VIETSUN')" style="padding:5px 9px;border-radius:999px;font-size:11.5px;border:1px solid #cbd5e1;background:#fff;color:#334155;font-weight:700;">VIETSUN</button>
+            <button type="button" class="mini-btn mob-pkl-flt" data-flt="VENDOR" onclick="setMobileBulkPklFilter('VENDOR')" style="padding:5px 9px;border-radius:999px;font-size:11.5px;border:1px solid #cbd5e1;background:#fff;color:#334155;font-weight:700;">Vendor</button>
+          </div>
+          <span id="mobileBulkPklCounter" style="font-size:12px;font-weight:800;color:#15803d;background:#dcfce7;padding:3px 9px;border-radius:999px;">0 / 10</span>
+        </div>
+        <div id="mobileBulkPklList" style="display:flex;flex-direction:column;gap:6px;max-height:52vh;overflow-y:auto;"></div>
+      </div>
+      <div class="sheet-footer">
+        <button type="button" class="btn-secondary-lg" onclick="clearMobileBulkPklSelection()">
+          Bỏ chọn
+        </button>
+        <button type="button" class="btn-primary-lg" id="btnShareMobileBulkPkl" style="background:linear-gradient(135deg,#059669,#16a34a);flex:2;" onclick="shareMobileBulkPkl()">
+          📤 Xuất & Gửi Zalo (0 file)
         </button>
       </div>
     </div>
@@ -3798,6 +3847,7 @@
       if (elCnt40) elCnt40.textContent = dockC40;
       if (elFab20) elFab20.classList.toggle("active-20", state.contSize === "20");
       if (elFab40) elFab40.classList.toggle("active-40", state.contSize === "40");
+      updateMobileBulkPklFabVisibility();
 
       // 4. Filter by Container Size (20' / 40')
       filteredShipments = afterChuHang.filter(item => {
@@ -3848,6 +3898,14 @@
       renderLimit = state.viewMode === "table" ? (state.dateMode === "all" ? 150 : 500) : 60;
       renderShipmentList();
       updateBulkControlsUI();
+      updateMobileBulkPklFabVisibility();
+    }
+
+    function updateMobileBulkPklFabVisibility() {
+      const fab = document.getElementById("fabMobileBulkPkl");
+      if (!fab) return;
+      const show = state.xuatNhap === "X" && state.viewMode !== "table";
+      fab.style.display = show ? "flex" : "none";
     }
 
     function applyViewModeUI() {
@@ -3861,6 +3919,7 @@
         btn.style.color = isTable ? "#15803d" : "#1e3a8a";
       }
       updateBulkControlsUI();
+      updateMobileBulkPklFabVisibility();
     }
 
     function toggleDesktopMode() {
@@ -6929,8 +6988,8 @@
     }
 
     // Pure-JS A4 Landscape PDF Builder from Canvas (Zero external libraries)
-    function buildPklPdfBlob() {
-      if (customGasPdfBase64) {
+    function buildPklPdfBlob(targetCanvas) {
+      if (!targetCanvas && customGasPdfBase64) {
         const arr = customGasPdfBase64.split(",");
         const bstr = atob(arr[1] || arr[0]);
         const u8 = new Uint8Array(bstr.length);
@@ -6938,7 +6997,7 @@
         return new Blob([u8], { type: "application/pdf" });
       }
 
-      const canvas = document.getElementById("pklCanvas");
+      const canvas = targetCanvas || document.getElementById("pklCanvas");
       const dataUrl = canvas.toDataURL("image/jpeg", 0.95);
       const base64 = dataUrl.split(",")[1];
       const binStr = atob(base64);
@@ -7003,11 +7062,195 @@
       return new Blob(chunks, { type: "application/pdf" });
     }
 
-    function getPklFileName() {
-      if (!currentPklPo) return "PackingList.pdf";
-      const plate = (currentPklPo.soXePo || "XE").replace(/[^A-Z0-9]/gi, "");
-      const cont = (currentPklPo.soContPo || currentPklPo.idPo || "CONT").replace(/[^A-Z0-9]/gi, "");
+    function getPklFileName(po) {
+      const targetPo = po || currentPklPo;
+      if (!targetPo) return "PackingList.pdf";
+      const plate = (targetPo.soXePo || "XE").replace(/[^A-Z0-9]/gi, "");
+      const cont = (targetPo.soContPo || targetPo.idPo || "CONT").replace(/[^A-Z0-9]/gi, "");
       return `PKL_${plate}_${cont}.pdf`;
+    }
+
+    let mobileBulkPklSelectedIds = new Set();
+    let mobileBulkPklFilter = "ALL";
+    const MOBILE_BULK_PKL_MAX = 10;
+
+    function openMobileBulkPklModal() {
+      const exportList = filteredShipments.filter(item => item.xuatNhapPo === "X");
+      if (exportList.length === 0) {
+        showToast("⚠️ Không có lô Hàng Xuất nào trong danh sách hiện tại!", "warning");
+        return;
+      }
+      mobileBulkPklFilter = "ALL";
+      mobileBulkPklSelectedIds = new Set();
+      // Tự động chọn tối đa 10 lô (ưu tiên lô chưa in trước)
+      const unprinted = exportList.filter(p => !(pklPrintLogsMap[String(p.idPo)] && pklPrintLogsMap[String(p.idPo)].length > 0));
+      const autoPool = unprinted.length > 0 ? unprinted : exportList;
+      autoPool.slice(0, MOBILE_BULK_PKL_MAX).forEach(p => mobileBulkPklSelectedIds.add(String(p.idPo)));
+
+      setMobileBulkPklFilter("ALL");
+      loadPklPrintLogsFromServer();
+      document.getElementById("mobileBulkPklModal").classList.add("open");
+    }
+
+    function closeMobileBulkPklModal() {
+      document.getElementById("mobileBulkPklModal").classList.remove("open");
+    }
+
+    function setMobileBulkPklFilter(flt) {
+      mobileBulkPklFilter = flt || "ALL";
+      document.querySelectorAll(".mob-pkl-flt").forEach(btn => {
+        const isActive = btn.dataset.flt === mobileBulkPklFilter;
+        btn.classList.toggle("active", isActive);
+        btn.style.background = isActive ? "#1e3a8a" : "#ffffff";
+        btn.style.color = isActive ? "#ffffff" : "#334155";
+      });
+      renderMobileBulkPklList();
+    }
+
+    function toggleMobileBulkPklItem(idPo, checked) {
+      const key = String(idPo);
+      if (checked) {
+        if (mobileBulkPklSelectedIds.size >= MOBILE_BULK_PKL_MAX) {
+          showToast(`⚠️ Tối đa chỉ chọn được ${MOBILE_BULK_PKL_MAX} PKL mỗi lần gửi Zalo!`, "warning");
+          renderMobileBulkPklList();
+          return;
+        }
+        mobileBulkPklSelectedIds.add(key);
+      } else {
+        mobileBulkPklSelectedIds.delete(key);
+      }
+      updateMobileBulkPklCounter();
+    }
+
+    function clearMobileBulkPklSelection() {
+      mobileBulkPklSelectedIds.clear();
+      renderMobileBulkPklList();
+    }
+
+    function updateMobileBulkPklCounter() {
+      const cnt = mobileBulkPklSelectedIds.size;
+      const cntEl = document.getElementById("mobileBulkPklCounter");
+      const btnEl = document.getElementById("btnShareMobileBulkPkl");
+      if (cntEl) cntEl.textContent = `${cnt} / ${MOBILE_BULK_PKL_MAX}`;
+      if (btnEl) {
+        btnEl.textContent = `📤 Xuất & Gửi Zalo (${cnt} file)`;
+        btnEl.disabled = cnt === 0;
+        btnEl.style.opacity = cnt === 0 ? "0.5" : "1";
+      }
+    }
+
+    function renderMobileBulkPklList() {
+      const listEl = document.getElementById("mobileBulkPklList");
+      if (!listEl) return;
+
+      const exportList = filteredShipments.filter(item => {
+        if (item.xuatNhapPo !== "X") return false;
+        const isPrinted = !!(pklPrintLogsMap[String(item.idPo)] && pklPrintLogsMap[String(item.idPo)].length > 0);
+        const dv = normalizeVendorNameClient(item.donViVcPo || "VIETSUN");
+        if (mobileBulkPklFilter === "UNPRINTED" && isPrinted) return false;
+        if (mobileBulkPklFilter === "VIETSUN" && dv !== "VIETSUN") return false;
+        if (mobileBulkPklFilter === "VENDOR" && dv === "VIETSUN") return false;
+        return true;
+      });
+
+      if (exportList.length === 0) {
+        listEl.innerHTML = `<div style="text-align:center;padding:24px 12px;color:#64748b;font-size:13px;">Không có lô hàng Xuất nào khớp bộ lọc.</div>`;
+        updateMobileBulkPklCounter();
+        return;
+      }
+
+      listEl.innerHTML = exportList.map(po => {
+        const key = String(po.idPo);
+        const checked = mobileBulkPklSelectedIds.has(key);
+        const logs = pklPrintLogsMap[key] || [];
+        const isPrinted = logs.length > 0;
+        const cont = po.soContPo || `#${po.idPo}`;
+        const plate = po.soXePo || "Chưa gán xe";
+        const dv = po.donViVcPo || "VIETSUN";
+        const kh = po.tenKhachPo || "--";
+        return `
+          <label style="display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;border:1.5px solid ${checked ? '#16a34a' : (isPrinted ? '#86efac' : '#e2e8f0')};background:${isPrinted ? '#dcfce7' : (checked ? '#f0fdf4' : '#ffffff')};cursor:pointer;">
+            <input type="checkbox" ${checked ? "checked" : ""} onchange="toggleMobileBulkPklItem('${key}', this.checked)" style="width:18px;height:18px;accent-color:#16a34a;flex-shrink:0;" />
+            <div style="flex:1;min-width:0;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                <span style="font-weight:800;font-size:13px;color:#0f172a;">${escapeAttr(cont)}</span>
+                <span style="font-size:11px;font-weight:700;color:#0369a1;background:#e0f2fe;padding:1px 6px;border-radius:6px;">${escapeAttr(plate)}</span>
+              </div>
+              <div style="font-size:11.5px;color:#475569;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                <b>${escapeAttr(dv)}</b> • ${escapeAttr(kh)} ${isPrinted ? `• <span style="color:#15803d;font-weight:700;">🖨️ Đã in (${logs.length})</span>` : ""}
+              </div>
+            </div>
+          </label>
+        `;
+      }).join("");
+
+      updateMobileBulkPklCounter();
+    }
+
+    async function shareMobileBulkPkl() {
+      const selectedPos = filteredShipments.filter(item => item.xuatNhapPo === "X" && mobileBulkPklSelectedIds.has(String(item.idPo))).slice(0, MOBILE_BULK_PKL_MAX);
+      if (selectedPos.length === 0) {
+        showToast("⚠️ Vui lòng chọn ít nhất 1 PKL để xuất!", "warning");
+        return;
+      }
+
+      showToast(`Đang tạo ${selectedPos.length} file PDF PKL riêng lẻ...`, "info");
+
+      const offCanvas = document.createElement("canvas");
+      const pdfFiles = [];
+      const captionLines = [];
+      const selectedIds = [];
+
+      try {
+        for (const po of selectedPos) {
+          renderPklToCanvas(po, offCanvas);
+          const blob = buildPklPdfBlob(offCanvas);
+          const fileName = getPklFileName(po);
+          pdfFiles.push(new File([blob], fileName, { type: "application/pdf" }));
+          selectedIds.push(String(po.idPo));
+
+          const sealLabel = getPklSealRuleLabel(po, false);
+          captionLines.push(`• Xe ${po.soXePo || "--"} - Cont ${po.soContPo || "#" + po.idPo}${sealLabel ? " - " + sealLabel : ""}`);
+        }
+      } catch (err) {
+        console.error("Lỗi tạo PDF PKL hàng loạt:", err);
+        showToast("⚠️ Lỗi tạo PDF PKL: " + (err?.message || err), "error");
+        return;
+      }
+
+      recordPklPrintLogs(selectedIds, "SHARE");
+      closeMobileBulkPklModal();
+
+      const shareText = `Danh sách ${pdfFiles.length} phiếu PKL hạ cảng:\n${captionLines.join("\n")}`;
+
+      try {
+        if (navigator.canShare && navigator.canShare({ files: pdfFiles })) {
+          await navigator.share({
+            files: pdfFiles,
+            title: `${pdfFiles.length} Phiếu PKL Hạ Cảng`,
+            text: shareText
+          });
+          showToast(`✅ Đã mở chia sẻ ${pdfFiles.length} file PKL qua Zalo!`, "success");
+          return;
+        }
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+      }
+
+      // Fallback nếu trình duyệt không hỗ trợ Web Share nhiều file
+      pdfFiles.forEach((f, idx) => {
+        setTimeout(() => {
+          const url = URL.createObjectURL(f);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = f.name;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 3000);
+        }, idx * 250);
+      });
+      showToast(`Trình duyệt không hỗ trợ chia sẻ nhiều file trực tiếp — đang tải về ${pdfFiles.length} file PDF riêng lẻ!`, "info");
     }
 
     async function sharePklPdf() {
