@@ -50,8 +50,9 @@ if (isset($_SERVER['HTTP_AUTHORIZATION'])) {
 }
 
 $DB_HOST = '127.0.0.1';
+$DB_PORT = '3308';
 $DB_USER = 'vietsun_vendor';
-$DB_PASS = 'huyhoang106';
+$DB_PASS = '2622aa83a51d41f8972be046e9d8f147';
 $DB_NAME = 'vietsun_vendor';
 $JWT_SECRET = 'vsho_tms_secret_key_2026_@vietsun';
 $REMOTE_BASE = 'https://vsho.vietsunlogistics.com';
@@ -59,10 +60,10 @@ $COOKIE_FILE = sys_get_temp_dir() . '/vietsun_tms_cookie.txt';
 $SHEET_CSV_URL = 'https://docs.google.com/spreadsheets/d/13ndQsSmBsKlHjIRQR0S0MO5BPqqL6J4CECBAYfQi1oo/export?format=csv&gid=1046738475';
 
 function get_db() {
-    global $DB_HOST, $DB_USER, $DB_PASS, $DB_NAME;
+    global $DB_HOST, $DB_PORT, $DB_USER, $DB_PASS, $DB_NAME;
     static $pdo = null;
     if ($pdo === null) {
-        $dsn = "mysql:host=$DB_HOST;dbname=$DB_NAME;charset=utf8mb4";
+        $dsn = "mysql:host=$DB_HOST;port=$DB_PORT;dbname=$DB_NAME;charset=utf8mb4";
         $pdo = new PDO($dsn, $DB_USER, $DB_PASS, [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC
