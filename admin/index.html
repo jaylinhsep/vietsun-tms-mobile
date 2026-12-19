@@ -448,21 +448,6 @@
     </div>
   </div>
 
-  <!-- BANNER CÀI ĐẶT NHANH TRÊN TRÌNH DUYỆT MOBILE -->
-  <div id="adminInstallBanner" class="admin-install-banner" style="display:none;">
-    <div style="display:flex;align-items:center;gap:10px;">
-      <img src="icon.svg" width="36" height="36" style="border-radius:9px;box-shadow:0 2px 6px rgba(0,0,0,0.2);flex-shrink:0;" alt="VS Admin" />
-      <div>
-        <div style="font-weight:800;font-size:13px;color:#0f172a;">Cài đặt VS Admin lên điện thoại</div>
-        <div style="font-size:11.5px;color:#64748b;">Mở riêng biệt, icon riêng phân biệt với vietsun.site</div>
-      </div>
-    </div>
-    <div style="display:flex;gap:6px;align-items:center;">
-      <button type="button" class="btn-install-cta" onclick="handleInstallAdminApp()">Cài Ngay</button>
-      <button type="button" class="btn-install-close" onclick="dismissInstallBanner()" title="Đóng">✕</button>
-    </div>
-  </div>
-
   <main class="container">
     <div class="stats-row" id="statsRowContainer">
       <div class="stat-card" id="statCardApprovals" style="border-left:4px solid var(--warning);cursor:pointer;" onclick="openMainApprovalsView()">
@@ -508,13 +493,26 @@
             <option value="REJECTED">❌ Đã từ chối</option>
             <option value="ALL">📋 Tất cả trạng thái</option>
           </select>
-          <input type="text" id="searchApprovalInput" class="form-control" style="flex:2;min-width:160px;max-width:260px;" placeholder="🔍 Tìm PO, số xe, cont, nhà xe..." oninput="approvalRenderLimit=300;renderApprovals()" />
-          <div style="display:flex;align-items:center;gap:4px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:3px 6px;">
-            <span style="font-size:11px;font-weight:700;color:#64748b;">📅</span>
-            <input type="date" id="filterApprovalFromDate" title="Lọc lịch sử Từ ngày" style="border:none;background:transparent;font-size:12px;font-weight:600;color:#1e293b;outline:none;" onchange="onApprovalDateFilterChange()" />
-            <span style="font-size:11px;color:#94a3b8;">➔</span>
-            <input type="date" id="filterApprovalToDate" title="Lọc lịch sử Đến ngày" style="border:none;background:transparent;font-size:12px;font-weight:600;color:#1e293b;outline:none;" onchange="onApprovalDateFilterChange()" />
-            <button type="button" onclick="clearApprovalDateFilter()" title="Xóa lọc ngày" style="border:none;background:transparent;color:#94a3b8;cursor:pointer;font-size:12px;padding:0 3px;">✕</button>
+          <input type="text" id="searchApprovalInput" class="form-control" style="flex:2;min-width:150px;max-width:260px;" placeholder="🔍 Tìm PO, số xe, cont, nhà xe..." oninput="approvalRenderLimit=300;renderApprovals()" />
+          <div style="position:relative;display:inline-flex;align-items:center;">
+            <button type="button" id="btnApprovalDateToggle" class="btn" style="background:#f1f5f9;border:1px solid var(--border);padding:7px 10px;font-size:14px;" onclick="toggleApprovalDatePopover()" title="Lọc lịch sử theo ngày">📅</button>
+            <div id="approvalDatePopover" style="display:none;position:absolute;top:110%;left:0;z-index:200;background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:10px;box-shadow:0 10px 25px rgba(0,0,0,0.15);min-width:240px;">
+              <div style="font-size:11.5px;font-weight:800;color:#1e293b;margin-bottom:6px;">📅 Lọc lịch sử theo ngày</div>
+              <div style="display:flex;flex-direction:column;gap:6px;">
+                <label style="font-size:11px;color:#64748b;display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                  <span>Từ ngày:</span>
+                  <input type="date" id="filterApprovalFromDate" style="border:1px solid #cbd5e1;border-radius:6px;padding:3px 6px;font-size:12px;font-weight:600;" onchange="onApprovalDateFilterChange()" />
+                </label>
+                <label style="font-size:11px;color:#64748b;display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                  <span>Đến ngày:</span>
+                  <input type="date" id="filterApprovalToDate" style="border:1px solid #cbd5e1;border-radius:6px;padding:3px 6px;font-size:12px;font-weight:600;" onchange="onApprovalDateFilterChange()" />
+                </label>
+                <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:4px;">
+                  <button type="button" class="btn btn-sm" style="background:#f1f5f9;color:#475569;font-size:11.5px;" onclick="clearApprovalDateFilter()">Xóa lọc</button>
+                  <button type="button" class="btn btn-sm btn-primary" style="font-size:11.5px;" onclick="toggleApprovalDatePopover(false)">Đóng</button>
+                </div>
+              </div>
+            </div>
           </div>
           <button class="btn" style="background:#f1f5f9;border:1px solid var(--border);" onclick="loadOverview()" title="Tải lại dữ liệu">🔄</button>
           <button type="button" id="inlineNewApprovalBtn" class="inline-new-badge" onclick="jumpToNewApprovals()">🆕 +1 mới</button>
@@ -1674,6 +1672,25 @@
       return p.length ? '&' + p.join('&') : '';
     }
 
+    function toggleApprovalDatePopover(forceState) {
+      const pop = document.getElementById('approvalDatePopover');
+      if (!pop) return;
+      const show = (typeof forceState === 'boolean') ? forceState : (pop.style.display === 'none');
+      pop.style.display = show ? 'block' : 'none';
+    }
+
+    function updateApprovalDateBtnStyle() {
+      const btn = document.getElementById('btnApprovalDateToggle');
+      if (!btn) return;
+      const f = document.getElementById('filterApprovalFromDate')?.value || '';
+      const t = document.getElementById('filterApprovalToDate')?.value || '';
+      const active = !!(f || t);
+      btn.style.background = active ? '#dbeafe' : '#f1f5f9';
+      btn.style.borderColor = active ? '#3b82f6' : 'var(--border)';
+      btn.style.color = active ? '#1d4ed8' : 'inherit';
+      btn.innerHTML = active ? '📅 <span style="font-size:10.5px;font-weight:800;">●</span>' : '📅';
+    }
+
     function onApprovalDateFilterChange() {
       approvalRenderLimit = 300;
       const stEl = document.getElementById('filterApprovalStatus');
@@ -1682,6 +1699,7 @@
       if ((f || t) && stEl && stEl.value === 'PENDING') {
         stEl.value = 'ALL';
       }
+      updateApprovalDateBtnStyle();
       pollPendingApprovals();
     }
 
@@ -1691,6 +1709,8 @@
       if (fEl) fEl.value = '';
       if (tEl) tEl.value = '';
       approvalRenderLimit = 300;
+      updateApprovalDateBtnStyle();
+      toggleApprovalDatePopover(false);
       pollPendingApprovals();
     }
 
