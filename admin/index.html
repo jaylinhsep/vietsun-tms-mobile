@@ -84,6 +84,12 @@
       0%, 100% { box-shadow: 0 0 0 0 rgba(234, 88, 12, 0.55); }
       50% { box-shadow: 0 0 0 6px rgba(234, 88, 12, 0); }
     }
+    .stat-card.active-tab-card {
+      outline: 2.5px solid #1d4ed8;
+      background: #eff6ff;
+      box-shadow: 0 6px 16px rgba(29, 78, 216, 0.14);
+      transform: translateY(-1px);
+    }
 
     /* BANNER THÔNG BÁO & CÀI ĐẶT APP TRÊN MOBILE */
     .admin-notify-banner {
@@ -449,38 +455,27 @@
   </div>
 
   <main class="container">
-    <div class="stats-row" id="statsRowContainer">
-      <div class="stat-card" id="statCardApprovals" style="border-left:4px solid var(--warning);cursor:pointer;" onclick="openMainApprovalsView()">
-        <div class="stat-title" id="statTitleApprovals">⏳ Chờ duyệt Main (N20/N40/X20)</div>
+    <div class="stats-row" id="statsRowContainer" style="margin-bottom:14px;">
+      <div class="stat-card active-tab-card" id="statCardApprovals" style="border-left:4px solid var(--warning);cursor:pointer;transition:all .15s;" onclick="openMainApprovalsView()">
+        <div class="stat-title" id="statTitleApprovals">⏳ NHẬP 20/40 - X20</div>
         <div class="stat-num" id="statPendingCount" style="color:var(--warning);">0</div>
-        <div class="stat-desc" id="statDescApprovals" style="font-size:12px;color:var(--text-muted);margin-top:4px;">Nhập Cont 20", Nhập 40" & Xuất 20"</div>
+        <div class="stat-desc" id="statDescApprovals" style="font-size:12px;color:var(--text-muted);margin-top:4px;">Duyệt TMS (Nhập 20/40 & Xuất 20)</div>
       </div>
-      <div class="stat-card" id="statCardExport40" style="border-left:4px solid #ea580c;cursor:pointer;" onclick="openExport40ApprovalsView()">
-        <div class="stat-title">📦 Chờ duyệt Xuất 40"</div>
+      <div class="stat-card" id="statCardExport40" style="border-left:4px solid #ea580c;cursor:pointer;transition:all .15s;" onclick="openExport40ApprovalsView()">
+        <div class="stat-title">📦 XUẤT 40"</div>
         <div class="stat-num" id="statExport40PendingCount" style="color:#ea580c;">0</div>
-        <div class="stat-desc" style="font-size:12px;color:var(--text-muted);margin-top:4px;">Tách riêng tránh duyệt nhầm • Bấm để xem</div>
+        <div class="stat-desc" style="font-size:12px;color:var(--text-muted);margin-top:4px;">Tách riêng tránh duyệt nhầm</div>
       </div>
-      <div class="stat-card" id="statCardVendor" style="cursor:pointer;" onclick="switchAdminTab('VENDORS')">
-        <div class="stat-title">🏢 Nhà xe (Vendor)</div>
+      <div class="stat-card" id="statCardVendor" style="border-left:4px solid #2563eb;cursor:pointer;transition:all .15s;" onclick="switchAdminTab('VENDORS')">
+        <div class="stat-title">🏢 VENDOR</div>
         <div class="stat-num" id="statVendorCount">0</div>
-        <div class="stat-desc" style="font-size:12px;color:var(--text-muted);margin-top:4px;">ID: viết liền không dấu</div>
+        <div class="stat-desc" style="font-size:12px;color:var(--text-muted);margin-top:4px;">Quản lý Nhà xe (ID không dấu)</div>
       </div>
-      <div class="stat-card" id="statCardDriver" style="cursor:pointer;" onclick="switchAdminTab('DRIVERS')">
-        <div class="stat-title">🚛 Số Xe / Tài xế</div>
+      <div class="stat-card" id="statCardDriver" style="border-left:4px solid var(--success);cursor:pointer;transition:all .15s;" onclick="switchAdminTab('DRIVERS')">
+        <div class="stat-title">🚛 DRIVER</div>
         <div class="stat-num" id="statDriverCount" style="color:var(--success);">0</div>
-        <div class="stat-desc" style="font-size:12px;color:var(--text-muted);margin-top:4px;">User: Số xe | MK: 123456</div>
+        <div class="stat-desc" style="font-size:12px;color:var(--text-muted);margin-top:4px;">Quản lý Xe & Tài xế</div>
       </div>
-    </div>
-
-    <div class="tabs" id="adminTabsBar" style="flex-wrap:wrap;">
-      <button class="tab-btn active" id="tabBtnApprovals" onclick="openMainApprovalsView()">
-        ⏳ Duyệt TMS (<span id="tabPendingCount">0</span>)
-      </button>
-      <button class="tab-btn tab-btn-x40" id="tabBtnExport40" onclick="openExport40ApprovalsView()">
-        📦 Xuất 40" (<span id="tabExport40Count">0</span>)
-      </button>
-      <button class="tab-btn" id="tabBtnVendors" onclick="switchAdminTab('VENDORS')">🏢 Nhà xe / Vendor</button>
-      <button class="tab-btn" id="tabBtnDrivers" onclick="switchAdminTab('DRIVERS')">🚛 Xe & Tài xế</button>
     </div>
 
     <!-- TAB 0: APPROVAL QUEUE (THẺ GỌN RESPONSIVE DÙNG TRÊN MOBILE & DESKTOP) -->
@@ -1798,10 +1793,10 @@
 
     function switchAdminTab(tab) {
       const isX40Mode = (approvalStickFilter === 'X40' || currentAdminLevel === 'export_40');
-      document.getElementById('tabBtnApprovals')?.classList.toggle('active', tab === 'APPROVALS' && !isX40Mode);
-      document.getElementById('tabBtnExport40')?.classList.toggle('active', tab === 'APPROVALS' && isX40Mode);
-      document.getElementById('tabBtnVendors')?.classList.toggle('active', tab === 'VENDORS');
-      document.getElementById('tabBtnDrivers')?.classList.toggle('active', tab === 'DRIVERS');
+      document.getElementById('statCardApprovals')?.classList.toggle('active-tab-card', tab === 'APPROVALS' && !isX40Mode);
+      document.getElementById('statCardExport40')?.classList.toggle('active-tab-card', tab === 'APPROVALS' && isX40Mode);
+      document.getElementById('statCardVendor')?.classList.toggle('active-tab-card', tab === 'VENDORS');
+      document.getElementById('statCardDriver')?.classList.toggle('active-tab-card', tab === 'DRIVERS');
       document.getElementById('sectionApprovals').style.display = tab === 'APPROVALS' ? 'block' : 'none';
       document.getElementById('sectionVendors').style.display = tab === 'VENDORS' ? 'block' : 'none';
       document.getElementById('sectionDrivers').style.display = tab === 'DRIVERS' ? 'block' : 'none';
