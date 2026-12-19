@@ -2007,13 +2007,15 @@ function notify_portal_dispatch_for_trip($pdo, $idPo, $donViVcRaw, $soXeRaw, $tr
 }
 
 // Đưa thay đổi của Vendor hoặc Tài xế vào hàng đợi chờ Điều vận duyệt (Và chặn sửa nếu đã qua ngày)
-function queue_pending_tms_approval($pdo, $idPo, $codePo, $actorRole, $actorName, $vendorName, $requestedFields) {
-    $all = fetch_vietsun_shipments(null, false);
-    $foundTrip = null;
-    foreach ($all as $t) {
-        if ((string)($t['idPo'] ?? '') === (string)$idPo) {
-            $foundTrip = $t;
-            break;
+function queue_pending_tms_approval($pdo, $idPo, $codePo, $actorRole, $actorName, $vendorName, $requestedFields, $preloadedTrip = null) {
+    $foundTrip = $preloadedTrip;
+    if ($foundTrip === null) {
+        $all = fetch_vietsun_shipments(null, false, false);
+        foreach ($all as $t) {
+            if ((string)($t['idPo'] ?? '') === (string)$idPo) {
+                $foundTrip = $t;
+                break;
+            }
         }
     }
 
@@ -6050,8 +6052,8 @@ try {
         $vendorName = normalize_vendor_name($user['vendorName'] ?? '');
         $fieldsToQueue = ['soXePo' => $soXe];
 
-        // Lấy thông tin chuyến hiện tại trên TMS
-        $all = fetch_vietsun_shipments(null, false);
+        // Lấy thông tin chuyến hiện tại trên TMS (không kéo bảng giá Debit 40 ngày để tối ưu RAM & tốc độ)
+        $all = fetch_vietsun_shipments(null, false, false);
         $currTrip = null;
         foreach ($all as $t) {
             if ((string)($t['idPo'] ?? '') === (string)$idPo) {
@@ -6066,7 +6068,7 @@ try {
         if ($currDv === '' && $vendorName !== '') {
             $fieldsToQueue['donViVcPo'] = $vendorName;
         }
-        $qRes = queue_pending_tms_approval($pdo, $idPo, $codePo, 'VENDOR', $vendorName, $vendorName, $fieldsToQueue);
+        $qRes = queue_pending_tms_approval($pdo, $idPo, $codePo, 'VENDOR', $vendorName, $vendorName, $fieldsToQueue, $currTrip);
         if (!$qRes['ok']) {
             http_response_code(403);
             echo json_encode($qRes);
@@ -6100,7 +6102,7 @@ try {
         $amount = $jsonBody['amount'] ?? 0;
         $note = $jsonBody['note'] ?? '';
 
-        $all = fetch_vietsun_shipments(null, false);
+        $all = fetch_vietsun_shipments(null, false, false);
         foreach ($all as $t) {
             if ((string)($t['idPo'] ?? '') === (string)$idPo) {
                 $td = get_shipment_date_iso($t);
