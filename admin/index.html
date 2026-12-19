@@ -502,13 +502,20 @@
     <div id="sectionApprovals">
       <div class="toolbar">
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex:1;width:100%;">
-          <select id="filterApprovalStatus" class="form-control" style="flex:1;min-width:140px;max-width:210px;font-weight:700;" onchange="renderApprovals()">
+          <select id="filterApprovalStatus" class="form-control" style="flex:1;min-width:140px;max-width:210px;font-weight:700;" onchange="approvalRenderLimit=300;renderApprovals()">
             <option value="PENDING">⏳ Đang chờ duyệt</option>
             <option value="APPROVED">✅ Đã duyệt đẩy TMS</option>
             <option value="REJECTED">❌ Đã từ chối</option>
             <option value="ALL">📋 Tất cả trạng thái</option>
           </select>
-          <input type="text" id="searchApprovalInput" class="form-control" style="flex:2;min-width:160px;max-width:300px;" placeholder="🔍 Tìm PO, số xe, cont, nhà xe..." oninput="renderApprovals()" />
+          <input type="text" id="searchApprovalInput" class="form-control" style="flex:2;min-width:160px;max-width:260px;" placeholder="🔍 Tìm PO, số xe, cont, nhà xe..." oninput="approvalRenderLimit=300;renderApprovals()" />
+          <div style="display:flex;align-items:center;gap:4px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:3px 6px;">
+            <span style="font-size:11px;font-weight:700;color:#64748b;">📅</span>
+            <input type="date" id="filterApprovalFromDate" title="Lọc lịch sử Từ ngày" style="border:none;background:transparent;font-size:12px;font-weight:600;color:#1e293b;outline:none;" onchange="onApprovalDateFilterChange()" />
+            <span style="font-size:11px;color:#94a3b8;">➔</span>
+            <input type="date" id="filterApprovalToDate" title="Lọc lịch sử Đến ngày" style="border:none;background:transparent;font-size:12px;font-weight:600;color:#1e293b;outline:none;" onchange="onApprovalDateFilterChange()" />
+            <button type="button" onclick="clearApprovalDateFilter()" title="Xóa lọc ngày" style="border:none;background:transparent;color:#94a3b8;cursor:pointer;font-size:12px;padding:0 3px;">✕</button>
+          </div>
           <button class="btn" style="background:#f1f5f9;border:1px solid var(--border);" onclick="loadOverview()" title="Tải lại dữ liệu">🔄</button>
           <button type="button" id="inlineNewApprovalBtn" class="inline-new-badge" onclick="jumpToNewApprovals()">🆕 +1 mới</button>
           
@@ -1656,11 +1663,42 @@
       });
     });
 
+    let approvalRenderLimit = 300;
+
+    function getApprovalDateQueryParams() {
+      const f = document.getElementById('filterApprovalFromDate')?.value || '';
+      const t = document.getElementById('filterApprovalToDate')?.value || '';
+      const p = [];
+      if (f) p.push('fromDate=' + encodeURIComponent(f));
+      if (t) p.push('toDate=' + encodeURIComponent(t));
+      return p.length ? '&' + p.join('&') : '';
+    }
+
+    function onApprovalDateFilterChange() {
+      approvalRenderLimit = 300;
+      const stEl = document.getElementById('filterApprovalStatus');
+      const f = document.getElementById('filterApprovalFromDate')?.value || '';
+      const t = document.getElementById('filterApprovalToDate')?.value || '';
+      if ((f || t) && stEl && stEl.value === 'PENDING') {
+        stEl.value = 'ALL';
+      }
+      pollPendingApprovals();
+    }
+
+    function clearApprovalDateFilter() {
+      const fEl = document.getElementById('filterApprovalFromDate');
+      const tEl = document.getElementById('filterApprovalToDate');
+      if (fEl) fEl.value = '';
+      if (tEl) tEl.value = '';
+      approvalRenderLimit = 300;
+      pollPendingApprovals();
+    }
+
     async function pollPendingApprovals() {
       if (!localStorage.getItem('vs_admin_token') || isPollingApprovals) return;
       isPollingApprovals = true;
       try {
-        const res = await fetch(`${API_BASE}/admin/pending-approvals`, {
+        const res = await fetch(`${API_BASE}/admin/pending-approvals${getApprovalDateQueryParams()}`, {
           headers: getAdminHeaders()
         });
         if (res.status === 401 || res.status === 403) {
@@ -1751,7 +1789,7 @@
 
     async function loadOverview() {
       try {
-        const res = await fetch(`${API_BASE}/admin/overview`, {
+        const res = await fetch(`${API_BASE}/admin/overview${getApprovalDateQueryParams()}`, {
           headers: getAdminHeaders()
         });
         if (res.status === 401 || res.status === 403) {
@@ -1787,8 +1825,18 @@
       const q = (document.getElementById('searchApprovalInput').value || '').toLowerCase();
       const isX40Mode = (currentAdminLevel === 'export_40' || approvalStickFilter === 'X40');
 
+      const fDate = document.getElementById('filterApprovalFromDate')?.value || '';
+      const tDate = document.getElementById('filterApprovalToDate')?.value || '';
+
       const filtered = allApprovals.filter(r => {
         if (stFilter !== 'ALL' && r.status !== stFilter) return false;
+        if (fDate || tDate) {
+          const dTrip = String(r.trip_date || '').slice(0, 10);
+          const dCre  = String(r.created_at || '').slice(0, 10);
+          const dRef  = dTrip || dCre;
+          if (fDate && (!dRef || (dRef < fDate && dCre < fDate))) return false;
+          if (tDate && (!dRef || (dRef > tDate && dCre > tDate))) return false;
+        }
         // Khi đang ở chế độ Xuất 40": chỉ hiện cont Hàng Xuất 40"
         if (isX40Mode) {
           if (!isExport40Row(r)) return false;
@@ -1826,7 +1874,16 @@
         return;
       }
 
-      listEl.innerHTML = filtered.map(r => {
+      const visibleRows = filtered.slice(0, approvalRenderLimit);
+      const moreBtnHtml = filtered.length > approvalRenderLimit
+        ? `<div style="grid-column:1/-1;text-align:center;padding:12px;">
+             <button type="button" class="btn" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;font-weight:700;padding:8px 18px;" onclick="approvalRenderLimit+=300;renderApprovals()">
+               ⬇️ Hiển thị thêm (đang xem ${visibleRows.length}/${filtered.length} dòng)
+             </button>
+           </div>`
+        : '';
+
+      listEl.innerHTML = visibleRows.map(r => {
         const isXuat = r.xuat_nhap === 'X';
         const is40 = String(r.cont_size || '') === '40';
         const typeBadge = isXuat
@@ -1921,7 +1978,7 @@
             ${actionHtml}
           </div>
         `;
-      }).join('');
+      }).join('') + moreBtnHtml;
     }
 
     async function approveSingle(id) {

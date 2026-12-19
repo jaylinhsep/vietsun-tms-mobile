@@ -3266,19 +3266,39 @@ try {
             ")->fetchAll();
         }
 
-        $allPending = $pdo->query("
+        $fromDate = trim((string)($_GET['fromDate'] ?? ''));
+        $toDate   = trim((string)($_GET['toDate'] ?? ''));
+        $whereParts = [];
+        $whereParams = [];
+        if ($isExport40) {
+            $whereParts[] = "xuat_nhap = 'X' AND cont_size = '40'";
+        }
+        if ($fromDate !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $fromDate)) {
+            $whereParts[] = "(DATE(created_at) >= ? OR (trip_date != '' AND trip_date >= ?))";
+            $whereParams[] = $fromDate;
+            $whereParams[] = $fromDate;
+        }
+        if ($toDate !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $toDate)) {
+            $whereParts[] = "(DATE(created_at) <= ? OR (trip_date != '' AND trip_date <= ?))";
+            $whereParams[] = $toDate;
+            $whereParams[] = $toDate;
+        }
+        $sqlWhere = !empty($whereParts) ? ('WHERE ' . implode(' AND ', $whereParts)) : '';
+        $rowLimit = ($fromDate !== '' || $toDate !== '') ? 3000 : 1500;
+        $stPendQ = $pdo->prepare("
             SELECT * FROM tms_pending_approvals
+            $sqlWhere
             ORDER BY FIELD(status, 'PENDING', 'APPROVED', 'REJECTED'), id DESC
-            LIMIT 250
-        ")->fetchAll();
+            LIMIT $rowLimit
+        ");
+        $stPendQ->execute($whereParams);
+        $allPending = $stPendQ->fetchAll();
 
         $enrichPendingRows($allPending, $pdo);
 
         if ($isExport40) {
-            $pending = array_values(array_filter($allPending, function($r) {
-                return $r['xuat_nhap'] === 'X' && (string)($r['cont_size'] ?? '') === '40';
-            }));
-            $pendingCount = count(array_filter($pending, function($r) { return $r['status'] === 'PENDING'; }));
+            $pending = $allPending;
+            $pendingCount = (int)$pdo->query("SELECT COUNT(*) FROM tms_pending_approvals WHERE status = 'PENDING' AND xuat_nhap = 'X' AND cont_size = '40'")->fetchColumn();
         } else {
             $pending = $allPending;
             $pendingCount = (int)$pdo->query("SELECT COUNT(*) FROM tms_pending_approvals WHERE status = 'PENDING'")->fetchColumn();
@@ -3301,19 +3321,39 @@ try {
         $adminLevel = $authPayload['level'] ?? 'super';
         $isExport40 = ($adminLevel === 'export_40');
 
-        $allPending = $pdo->query("
+        $fromDate = trim((string)($_GET['fromDate'] ?? ''));
+        $toDate   = trim((string)($_GET['toDate'] ?? ''));
+        $whereParts = [];
+        $whereParams = [];
+        if ($isExport40) {
+            $whereParts[] = "xuat_nhap = 'X' AND cont_size = '40'";
+        }
+        if ($fromDate !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $fromDate)) {
+            $whereParts[] = "(DATE(created_at) >= ? OR (trip_date != '' AND trip_date >= ?))";
+            $whereParams[] = $fromDate;
+            $whereParams[] = $fromDate;
+        }
+        if ($toDate !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $toDate)) {
+            $whereParts[] = "(DATE(created_at) <= ? OR (trip_date != '' AND trip_date <= ?))";
+            $whereParams[] = $toDate;
+            $whereParams[] = $toDate;
+        }
+        $sqlWhere = !empty($whereParts) ? ('WHERE ' . implode(' AND ', $whereParts)) : '';
+        $rowLimit = ($fromDate !== '' || $toDate !== '') ? 3000 : 1500;
+        $stPendQ = $pdo->prepare("
             SELECT * FROM tms_pending_approvals
+            $sqlWhere
             ORDER BY FIELD(status, 'PENDING', 'APPROVED', 'REJECTED'), id DESC
-            LIMIT 250
-        ")->fetchAll();
+            LIMIT $rowLimit
+        ");
+        $stPendQ->execute($whereParams);
+        $allPending = $stPendQ->fetchAll();
 
         $enrichPendingRows($allPending, $pdo);
 
         if ($isExport40) {
-            $pending = array_values(array_filter($allPending, function($r) {
-                return $r['xuat_nhap'] === 'X' && (string)($r['cont_size'] ?? '') === '40';
-            }));
-            $pendingCount = count(array_filter($pending, function($r) { return $r['status'] === 'PENDING'; }));
+            $pending = $allPending;
+            $pendingCount = (int)$pdo->query("SELECT COUNT(*) FROM tms_pending_approvals WHERE status = 'PENDING' AND xuat_nhap = 'X' AND cont_size = '40'")->fetchColumn();
         } else {
             $pending = $allPending;
             $pendingCount = (int)$pdo->query("SELECT COUNT(*) FROM tms_pending_approvals WHERE status = 'PENDING'")->fetchColumn();
