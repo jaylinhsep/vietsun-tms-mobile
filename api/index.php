@@ -3139,7 +3139,7 @@ try {
                     $pr['cont_size'] = '40';
                 } else {
                     if ($allShipmentsCache === null) {
-                        $allShipmentsCache = fetch_vietsun_shipments(null, false);
+                        $allShipmentsCache = fetch_vietsun_shipments(null, false, false);
                     }
                     $found = null;
                     foreach ($allShipmentsCache as $stmp) {
