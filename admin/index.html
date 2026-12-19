@@ -530,8 +530,8 @@
             </button>
           </div>
         </div>
-        <div style="display:flex;gap:8px;width:100%; sm:width:auto;">
-          <button class="btn btn-success" style="width:100%;justify-content:center;" onclick="approveAllPending()" id="btnApproveAll">✅ Duyệt tất cả Main View (Nhập 20/40 & Xuất 20) & Đẩy TMS</button>
+        <div style="display:flex;gap:8px;width:100%;">
+          <button class="btn btn-success" style="width:100%;justify-content:center;" onclick="approveAllPending()" id="btnApproveAll">DUYỆT TẤT CẢ</button>
         </div>
       </div>
 
@@ -892,7 +892,7 @@
         }
         if (btnApproveAll) {
           btnApproveAll.style.background = 'linear-gradient(135deg, #ea580c 0%, #c2410c 100%)';
-          btnApproveAll.textContent = '📦 Duyệt tất cả Xuất 40" & Đẩy TMS';
+          btnApproveAll.textContent = 'DUYỆT TẤT CẢ';
         }
         approvalStickFilter = 'X40';
       } else {
@@ -987,17 +987,10 @@
       if (btnApproveAll) {
         if (isX40Mode) {
           btnApproveAll.style.background = 'linear-gradient(135deg, #ea580c 0%, #c2410c 100%)';
-          btnApproveAll.textContent = `📦 Duyệt tất cả Xuất 40" đang chờ & Đẩy TMS`;
-        } else if (approvalStickFilter === 'N') {
-          btnApproveAll.style.background = '';
-          btnApproveAll.textContent = `✅ Duyệt tất cả Hàng Nhập (Cont 20" & 40") đang chờ & Đẩy TMS`;
-        } else if (approvalStickFilter === 'X') {
-          btnApproveAll.style.background = '';
-          btnApproveAll.textContent = `✅ Duyệt tất cả Hàng Xuất Cont 20" đang chờ & Đẩy TMS`;
         } else {
           btnApproveAll.style.background = '';
-          btnApproveAll.textContent = `✅ Duyệt tất cả Main View (Nhập 20/40 & Xuất 20) & Đẩy TMS`;
         }
+        btnApproveAll.textContent = 'DUYỆT TẤT CẢ';
       }
     }
 
@@ -1874,24 +1867,14 @@
 
       const listEl = document.getElementById('approvalsCardList');
       if (!filtered.length) {
-        if (isX40Mode) {
-          const backBtn = currentAdminLevel === 'export_40'
-            ? ''
-            : `<div style="margin-top:10px;"><button type="button" class="btn" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;font-size:12.5px;padding:6px 14px;" onclick="openMainApprovalsView()">⬅️ Quay về Main View (Nhập 20/40 & Xuất 20)</button></div>`;
-          listEl.innerHTML = `<div style="text-align:center;padding:32px 16px;background:#fff;border-radius:12px;border:1px dashed var(--border);color:var(--text-muted);grid-column:1/-1;">📭 Hiện không có yêu cầu nào trong phân hệ <b>Hàng Xuất Cont 40"</b>.${backBtn}</div>`;
-          return;
-        }
-        let filterHint = '';
-        if (approvalStickFilter !== 'ALL') {
-          const lbl = approvalStickFilter === 'N' ? 'Hàng Nhập (Cont 20" & 40")' : 'Hàng Xuất Cont 20"';
-          filterHint = `<div style="margin-top:10px;"><button type="button" class="btn" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;font-size:12.5px;padding:6px 14px;" onclick="toggleApprovalStick('ALL')">🔄 Đang lọc theo <b>${lbl}</b> (0 kết quả) - Bấm để hiển thị toàn bộ Main View</button></div>`;
-        } else {
+        let extraHint = '';
+        if (!isX40Mode) {
           const x40Pending = allApprovals.filter(r => r.status === 'PENDING' && isExport40Row(r)).length;
           if (x40Pending > 0) {
-            filterHint = `<div style="margin-top:10px;"><button type="button" class="btn" style="background:#fff7ed;color:#c2410c;border:1px solid #fdba74;font-size:12.5px;padding:6px 14px;font-weight:800;" onclick="openExport40ApprovalsView()">📦 Có ${x40Pending} yêu cầu bên phân hệ Hàng Xuất Cont 40" — Bấm để chuyển sang xem</button></div>`;
+            extraHint = `<div style="margin-top:8px;"><button type="button" class="btn" style="background:#fff7ed;color:#c2410c;border:1px solid #fdba74;font-size:12px;padding:5px 12px;font-weight:800;" onclick="openExport40ApprovalsView()">📦 Có ${x40Pending} X40 chờ duyệt</button></div>`;
           }
         }
-        listEl.innerHTML = `<div style="text-align:center;padding:32px 16px;background:#fff;border-radius:12px;border:1px dashed var(--border);color:var(--text-muted);grid-column:1/-1;">📭 Không có yêu cầu chờ duyệt nào trong Main View (Nhập 20", Nhập 40", Xuất 20").${filterHint}</div>`;
+        listEl.innerHTML = `<div style="text-align:center;padding:24px 16px;background:#fff;border-radius:12px;border:1px dashed var(--border);color:var(--text-muted);grid-column:1/-1;">📭 Không có dữ liệu.${extraHint}</div>`;
         return;
       }
 
