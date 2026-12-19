@@ -392,6 +392,52 @@
       .stick-filter-group .stick-btn { width: 100%; justify-content: center; white-space: nowrap; padding: 8px 6px; font-size: 13px; }
       .approval-grid { grid-template-columns: 1fr; gap: 10px; }
     }
+
+    .mobile-cards-list { display: none; }
+    .entity-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .entity-card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .entity-card-meta {
+      font-size: 12.5px;
+      color: #334155;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      background: #f8fafc;
+      border-radius: 8px;
+      padding: 7px 9px;
+    }
+    .entity-card-actions {
+      display: flex;
+      gap: 6px;
+    }
+    .entity-card-actions .btn {
+      flex: 1;
+      justify-content: center;
+      padding: 7px 6px;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    @media (max-width: 768px) {
+      #sectionVendors .table-card,
+      #sectionDrivers .table-card { display: none; }
+      #sectionVendors .mobile-cards-list,
+      #sectionDrivers .mobile-cards-list { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    }
   </style>
 </head>
 <body>
@@ -567,6 +613,7 @@
           </tbody>
         </table>
       </div>
+      <div id="vendorsMobileCards" class="mobile-cards-list"></div>
     </div>
 
     <!-- TAB 2: DRIVERS / TRUCKS -->
@@ -604,6 +651,7 @@
           </tbody>
         </table>
       </div>
+      <div id="driversMobileCards" class="mobile-cards-list"></div>
     </div>
   </main>
 
@@ -2083,8 +2131,10 @@
         (v.vendor_name || '').toLowerCase().includes(q)
       );
       const tbody = document.getElementById('vendorsTableBody');
+      const mobileBox = document.getElementById('vendorsMobileCards');
       if (!filtered.length) {
         tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:24px;">Không tìm thấy Vendor nào.</td></tr>';
+        if (mobileBox) mobileBox.innerHTML = '<div style="text-align:center;padding:24px;background:#fff;border-radius:12px;border:1px solid var(--border);color:var(--text-muted);">Không tìm thấy Vendor nào.</div>';
         return;
       }
       tbody.innerHTML = filtered.map((v, idx) => `
@@ -2102,6 +2152,32 @@
           </td>
         </tr>
       `).join('');
+
+      if (mobileBox) {
+        mobileBox.innerHTML = filtered.map((v, idx) => `
+          <div class="entity-card">
+            <div class="entity-card-top">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <span style="font-size:11.5px;color:#64748b;font-weight:700;">#${idx + 1}</span>
+                <span class="badge-code">${v.vendor_code}</span>
+                <b style="font-size:13.5px;color:#0f172a;">${normalizeVendorNameClient(v.vendor_name)}</b>
+              </div>
+              <span class="badge-pass">MK: ${v.password_hash || '123456'}</span>
+            </div>
+            <div class="entity-card-meta">
+              <div style="display:flex;justify-content:space-between;">
+                <span>🚛 Số xe: <b style="color:var(--primary);">${v.truck_count || 0} xe</b></span>
+                <span>📞 SĐT: <b>${v.contact_phone || '--'}</b></span>
+              </div>
+            </div>
+            <div class="entity-card-actions">
+              <button class="btn" style="background:#f1f5f9;border:1px solid var(--border);" onclick='openVendorModal(${JSON.stringify(v).replace(/'/g, "&#39;")})'>✏️ Sửa</button>
+              <button class="btn" style="background:#dbeafe;color:#1e40af;" onclick="filterByVendor(${v.id})">🚛 Xem xe</button>
+              <button class="btn" style="background:#fee2e2;color:#b91c1c;" onclick="deleteVendor(${v.id}, '${v.vendor_name}')">🗑️ Xóa</button>
+            </div>
+          </div>
+        `).join('');
+      }
     }
 
     function filterByVendor(vendorId) {
@@ -2126,8 +2202,10 @@
       });
 
       const tbody = document.getElementById('driversTableBody');
+      const mobileBox = document.getElementById('driversMobileCards');
       if (!filtered.length) {
         tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:24px;">Không tìm thấy xe / tài xế phù hợp.</td></tr>';
+        if (mobileBox) mobileBox.innerHTML = '<div style="text-align:center;padding:24px;background:#fff;border-radius:12px;border:1px solid var(--border);color:var(--text-muted);">Không tìm thấy xe / tài xế phù hợp.</div>';
         return;
       }
 
@@ -2148,6 +2226,34 @@
           </td>
         </tr>
       `).join('');
+
+      if (mobileBox) {
+        mobileBox.innerHTML = filtered.map((d, idx) => `
+          <div class="entity-card">
+            <div class="entity-card-top">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <span style="font-size:11.5px;color:#64748b;font-weight:700;">#${idx + 1}</span>
+                <span class="badge-code">${d.assigned_plate}</span>
+                <b style="font-size:13.5px;color:#0f172a;">${d.full_name || '--'}</b>
+              </div>
+              <span class="badge-pass">MK: ${d.pin_code || '123456'}</span>
+            </div>
+            <div class="entity-card-meta">
+              <div>🏢 Nhà xe: <b>${d.vendor_name || '--'}</b></div>
+              <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;">
+                <span>📞 SĐT: <b>${d.phone || '--'}</b></span>
+                ${d.cccd ? `<span>🪪 CCCD: <b>${d.cccd}</b></span>` : ''}
+                ${d.gplx ? `<span>🪪 GPLX: <b>${d.gplx}</b></span>` : ''}
+              </div>
+            </div>
+            <div class="entity-card-actions">
+              <button class="btn" style="background:#f1f5f9;border:1px solid var(--border);" onclick='openDriverModal(${JSON.stringify(d).replace(/'/g, "&#39;")})'>✏️ Sửa / Đổi TX</button>
+              <button class="btn" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;" onclick="openDriverHistoryModal('${d.assigned_plate}')">📜 Lịch sử</button>
+              <button class="btn" style="background:#fee2e2;color:#b91c1c;" onclick="deleteDriver(${d.id}, '${d.assigned_plate}')">🗑️ Xóa</button>
+            </div>
+          </div>
+        `).join('');
+      }
     }
 
     function toCleanCode(str) {
