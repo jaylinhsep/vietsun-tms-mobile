@@ -916,7 +916,9 @@ function fetch_single_cycle($cycleDate, $forceRefresh = false) {
 
     $data = json_decode(trim($resp ?: ''), true);
     if (is_array($data)) {
-        file_put_contents($cacheFile, json_encode($data));
+        $tmpCache = $cacheFile . '.' . getmypid() . '.tmp';
+        @file_put_contents($tmpCache, json_encode($data));
+        @rename($tmpCache, $cacheFile);
         try {
             $snapFile = sys_get_temp_dir() . '/vietsun_cycle_notify_snap_' . $safeCycle . '.json';
             $hasPrevSnap = file_exists($snapFile);
@@ -945,6 +947,10 @@ function fetch_single_cycle($cycleDate, $forceRefresh = false) {
             @file_put_contents($snapFile, json_encode($newSnap));
         } catch (Throwable $e) {}
         return $data;
+    }
+    if (file_exists($cacheFile) && filesize($cacheFile) > 10) {
+        $fallback = json_decode(@file_get_contents($cacheFile), true);
+        if (is_array($fallback)) return $fallback;
     }
     return [];
 }
@@ -2204,7 +2210,7 @@ function push_vietsun_crud($params) {
     $res = curl_exec($ch);
     curl_close($ch);
     foreach (glob(sys_get_temp_dir() . '/vietsun_cycle_*.json') as $cf) {
-        @unlink($cf);
+        @touch($cf, time() - 65);
     }
     foreach (glob(sys_get_temp_dir() . '/vietsun_debit_map_*.json') as $cf) {
         @unlink($cf);
@@ -2278,7 +2284,7 @@ try {
                     exit;
                 }
                 if ($age < 86400) {
-                    // Trả ngay dữ liệu cache trong ~5ms cho trình duyệt, sau đó tự làm mới ngầm từ TMS
+                    // Trả ngay dữ liệu cache trong ~5ms cho trình duyệt, sau đó tự làm mới ngầm từ TMS (có lock chống chạy trùng)
                     @ignore_user_abort(true);
                     readfile($cacheFile);
                     if (function_exists('fastcgi_finish_request')) {
@@ -2287,7 +2293,12 @@ try {
                         @ob_end_flush();
                         @flush();
                     }
-                    fetch_single_cycle($ngay, true);
+                    $lockFp = @fopen($cacheFile . '.lock', 'c');
+                    if ($lockFp && @flock($lockFp, LOCK_EX | LOCK_NB)) {
+                        fetch_single_cycle($ngay, true);
+                        @flock($lockFp, LOCK_UN);
+                    }
+                    if ($lockFp) @fclose($lockFp);
                     exit;
                 }
             }

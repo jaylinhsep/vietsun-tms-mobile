@@ -3477,26 +3477,21 @@
     }
 
     async function fetchSingleCycleFromApi(cycleDateParam) {
-      const urlsToTry = [
-        `/api/index.php?route=return_json&ngay=${encodeURIComponent(cycleDateParam)}`,
-        `/api/return_json?ngay=${encodeURIComponent(cycleDateParam)}`
-      ];
-
-      let lastErr = null;
-      for (const url of urlsToTry) {
-        try {
-          const resp = await fetch(url, { cache: "no-store" });
-          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-          const text = await resp.text();
-          const cleaned = text.trim();
-          if (cleaned.startsWith("<")) throw new Error("Phản hồi HTML thay vì JSON");
-          const data = JSON.parse(cleaned);
-          if (Array.isArray(data)) return data;
-        } catch (err) {
-          lastErr = err;
-        }
+      const url = `/api/index.php?route=return_json&ngay=${encodeURIComponent(cycleDateParam)}`;
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 15000);
+      try {
+        const resp = await fetch(url, { cache: "no-store", signal: ctrl.signal });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const text = await resp.text();
+        const cleaned = text.trim();
+        if (cleaned.startsWith("<")) throw new Error("Phản hồi HTML thay vì JSON");
+        const data = JSON.parse(cleaned);
+        if (Array.isArray(data)) return data;
+        throw new Error("Dữ liệu không hợp lệ");
+      } finally {
+        clearTimeout(timer);
       }
-      throw lastErr || new Error("Không thể kết nối API");
     }
 
     async function fetchShipmentsFromApi(ngayParam) {
