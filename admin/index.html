@@ -379,14 +379,16 @@
       .nav-links { width: 100%; justify-content: flex-start; gap: 6px; }
       .nav-links a, .nav-links button { padding: 6px 10px; font-size: 11.5px; }
       .container { margin: 12px auto; padding: 0 10px; }
-      .stats-row { grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
-      .stat-card { padding: 10px; border-radius: 10px; }
-      .stat-title { font-size: 10px; }
+      .stats-row { grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }
+      .stat-card { padding: 10px 12px; border-radius: 10px; }
+      .stat-title { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .stat-num { font-size: 20px; }
       .stat-desc { display: none; }
       .tabs { gap: 6px; margin-bottom: 12px; }
       .tab-btn { flex: 1; padding: 9px 8px; font-size: 12px; text-align: center; }
       .toolbar { padding: 10px; gap: 8px; }
+      .stick-filter-group { width: 100%; justify-content: space-between; margin-left: 0 !important; }
+      .stick-filter-group .stick-btn { flex: 1; justify-content: center; }
       .approval-grid { grid-template-columns: 1fr; gap: 10px; }
     }
   </style>
@@ -481,17 +483,17 @@
     <!-- TAB 0: APPROVAL QUEUE (THẺ GỌN RESPONSIVE DÙNG TRÊN MOBILE & DESKTOP) -->
     <div id="sectionApprovals">
       <div class="toolbar">
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex:1;width:100%;">
-          <select id="filterApprovalStatus" class="form-control" style="flex:1;min-width:140px;max-width:210px;font-weight:700;" onchange="approvalRenderLimit=300;renderApprovals()">
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;flex:1;width:100%;">
+          <select id="filterApprovalStatus" class="form-control" style="flex:1 1 140px;min-width:130px;max-width:210px;font-weight:700;" onchange="approvalRenderLimit=300;renderApprovals()">
             <option value="PENDING">⏳ Đang chờ duyệt</option>
             <option value="APPROVED">✅ Đã duyệt đẩy TMS</option>
             <option value="REJECTED">❌ Đã từ chối</option>
             <option value="ALL">📋 Tất cả trạng thái</option>
           </select>
-          <input type="text" id="searchApprovalInput" class="form-control" style="flex:2;min-width:150px;max-width:260px;" placeholder="🔍 Tìm PO, số xe, cont, nhà xe..." oninput="approvalRenderLimit=300;renderApprovals()" />
-          <div style="position:relative;display:inline-flex;align-items:center;">
-            <button type="button" id="btnApprovalDateToggle" class="btn" style="background:#f1f5f9;border:1px solid var(--border);padding:7px 10px;font-size:14px;" onclick="toggleApprovalDatePopover()" title="Lọc lịch sử theo ngày">📅</button>
-            <div id="approvalDatePopover" style="display:none;position:absolute;top:110%;left:0;z-index:200;background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:10px;box-shadow:0 10px 25px rgba(0,0,0,0.15);min-width:240px;">
+          <div style="position:relative;display:inline-flex;align-items:center;gap:6px;flex-shrink:0;">
+            <button type="button" id="btnApprovalDateToggle" class="btn" style="background:#f1f5f9;border:1px solid var(--border);padding:8px 10px;font-size:14px;" onclick="toggleApprovalDatePopover()" title="Lọc lịch sử theo ngày">📅</button>
+            <button class="btn" style="background:#f1f5f9;border:1px solid var(--border);padding:8px 10px;font-size:14px;" onclick="loadOverview()" title="Tải lại dữ liệu">🔄</button>
+            <div id="approvalDatePopover" style="display:none;position:absolute;top:110%;right:0;z-index:200;background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:10px;box-shadow:0 10px 25px rgba(0,0,0,0.15);min-width:240px;">
               <div style="font-size:11.5px;font-weight:800;color:#1e293b;margin-bottom:6px;">📅 Lọc lịch sử theo ngày</div>
               <div style="display:flex;flex-direction:column;gap:6px;">
                 <label style="font-size:11px;color:#64748b;display:flex;align-items:center;justify-content:space-between;gap:6px;">
@@ -509,7 +511,7 @@
               </div>
             </div>
           </div>
-          <button class="btn" style="background:#f1f5f9;border:1px solid var(--border);" onclick="loadOverview()" title="Tải lại dữ liệu">🔄</button>
+          <input type="text" id="searchApprovalInput" class="form-control" style="flex:1 1 200px;min-width:170px;" placeholder="🔍 Tìm PO, số xe, cont, nhà xe..." oninput="approvalRenderLimit=300;renderApprovals()" />
           <button type="button" id="inlineNewApprovalBtn" class="inline-new-badge" onclick="jumpToNewApprovals()">🆕 +1 mới</button>
           
           <!-- 3 NÚT LỌC PHÂN HỆ BÊN GÓC PHẢI: NHẬP (20/40) | XUẤT 20" | XUẤT 40" (TÁCH RIÊNG) -->
@@ -899,8 +901,8 @@
         }
         if (titleText) titleText.textContent = 'QUẢN TRỊ VENDOR & DUYỆT TMS';
         if (subText) subText.textContent = 'Kiểm duyệt thông tin đẩy TMS & Quản lý đội xe';
-        if (statTitleApprovals) statTitleApprovals.textContent = '⏳ Chờ duyệt Main (N20/N40/X20)';
-        if (statDescApprovals) statDescApprovals.textContent = 'Nhập Cont 20", Nhập 40" & Xuất 20"';
+        if (statTitleApprovals) statTitleApprovals.textContent = '⏳ NHẬP 20/40 - X20';
+        if (statDescApprovals) statDescApprovals.textContent = 'Duyệt TMS (Nhập 20/40 & Xuất 20)';
         if (statCardApprovals) statCardApprovals.style.display = 'block';
         if (statCardExport40) statCardExport40.style.display = 'block';
         if (statCardVendor) statCardVendor.style.display = 'block';
