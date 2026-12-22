@@ -2586,7 +2586,7 @@
                 autocomplete="off"
                 placeholder="Chọn hoặc gõ tên kho..."
                 onfocus="showWarehouseSuggestions()"
-                oninput="showWarehouseSuggestions()"
+                oninput="onWarehouseInputLive()"
                 onblur="onWarehouseBlur()"
               />
               <div class="ac-dropdown" id="ac_khoNhanHangPo"></div>
@@ -2647,6 +2647,7 @@
                 class="form-control"
                 id="inp_gpsLink"
                 placeholder="Dán link Google Maps (VD: https://maps.app.goo.gl/...)"
+                onclick="onGpsInputClick()"
                 oninput="updateGpsPreviewLink()"
                 onchange="saveWarehouseGpsLink()"
               />
@@ -4398,8 +4399,8 @@
         inp.readOnly = true;
         inp.style.background = "#f1f5f9";
         inp.style.color = "#334155";
-        inp.style.cursor = "not-allowed";
-        inp.title = "Kho đã có định vị nên bị khóa cứng. Bấm nút '🔒 Mở khóa sửa' và nhập pass để sửa.";
+        inp.style.cursor = "pointer";
+        inp.title = "Đang khóa bảo vệ — Bấm vào ô để COPY nhanh link định vị! Muốn sửa hãy bấm nút '🔒 Mở khóa sửa'.";
         if (btn) {
           btn.style.display = "inline-flex";
           btn.textContent = "🔒 Mở khóa sửa";
@@ -4424,6 +4425,31 @@
             btn.style.display = "none";
           }
         }
+      }
+    }
+
+    function onGpsInputClick() {
+      const inp = document.getElementById("inp_gpsLink");
+      if (!inp || !inp.readOnly) return;
+      const val = (inp.value || "").trim();
+      if (!val) return;
+      inp.select();
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(val).catch(() => {});
+        } else {
+          document.execCommand("copy");
+        }
+        showToast("📋 Đã copy link định vị Google Maps!", "success");
+      } catch (_) {}
+    }
+
+    function onWarehouseInputLive() {
+      showWarehouseSuggestions();
+      if (!currentEditingPo) return;
+      const val = (document.getElementById("inp_khoNhanHangPo")?.value || "").trim();
+      if (val !== (currentEditingPo.khoNhanHangPo || "").trim()) {
+        refreshGpsForNewWarehouse(null);
       }
     }
 

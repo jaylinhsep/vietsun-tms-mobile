@@ -1150,7 +1150,7 @@
               <span>📍 LINK ĐỊNH VỊ GOOGLE MAPS (SYNC SANG /DRIVER & /VENDOR)</span>
               <button type="button" id="btnUnlockWhGps" class="btn btn-sm" onclick="unlockWhGpsInputWithPass()" style="display:none; background:#fef3c7; color:#92400e; border:1px solid #f59e0b; padding:2px 8px; font-size:11px;">🔒 Mở khóa sửa</button>
             </label>
-            <input type="url" id="fmWhGpsLink" class="input" placeholder="Dán link Google Maps (VD: https://maps.app.goo.gl/...)" />
+            <input type="url" id="fmWhGpsLink" class="input" onclick="onWhGpsInputClick()" placeholder="Dán link Google Maps (VD: https://maps.app.goo.gl/...)" />
           </div>
           <div class="form-group full">
             <label>MÃ TUYẾN ĐƯỜNG GÁN CHO KHO NÀY (Gõ NGOAI-LE nếu là Kho Ngoại Lệ dùng giá Debit riêng)</label>
@@ -4049,7 +4049,8 @@
         inp.readOnly = true;
         inp.style.background = '#f1f5f9';
         inp.style.color = '#334155';
-        inp.style.cursor = 'not-allowed';
+        inp.style.cursor = 'pointer';
+        inp.title = 'Đang khóa bảo vệ — Bấm vào ô để COPY nhanh link định vị!';
         if (btn) {
           btn.style.display = 'inline-flex';
           btn.textContent = '🔒 Mở khóa sửa';
@@ -4074,6 +4075,22 @@
           }
         }
       }
+    }
+
+    function onWhGpsInputClick() {
+      const inp = document.getElementById('fmWhGpsLink');
+      if (!inp || !inp.readOnly) return;
+      const val = (inp.value || '').trim();
+      if (!val) return;
+      inp.select();
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(val).catch(() => {});
+        } else {
+          document.execCommand('copy');
+        }
+        showToast('📋 Đã copy link định vị Google Maps!', '#16a34a');
+      } catch (_) {}
     }
 
     function unlockWhGpsInputWithPass() {
