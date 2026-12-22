@@ -2812,7 +2812,7 @@ try {
 
     // Quản lý các Mẫu Biên Bản Giao Nhận (BB Templates) theo Khách Hàng & Kho Nhận
     if ($route === 'bb_templates' || $route === 'api/bb_templates') {
-        $stmt = $pdo->query("SELECT `id`, `name`, `short_badge`, COALESCE(`customer_keywords`, '') AS `customer_keywords`, `keywords`, `html_content`, `is_active`, `sort_order`, `updated_at` FROM `tms_bb_templates` ORDER BY `sort_order` ASC, `updated_at` DESC");
+        $stmt = $pdo->query("SELECT `id`, `name`, `short_badge`, COALESCE(`customer_keywords`, '') AS `customer_keywords`, `keywords`, `html_content`, `is_active`, `sort_order`, `updated_at` FROM `tms_bb_templates` WHERE `id` REGEXP '^[A-Za-z0-9_-]{2,64}$' ORDER BY `sort_order` ASC, `updated_at` DESC");
         $rows = $stmt->fetchAll();
         echo json_encode(['ok' => true, 'templates' => $rows]);
         exit;
@@ -2827,7 +2827,12 @@ try {
         $isActive = isset($jsonBody['is_active']) ? (int)$jsonBody['is_active'] : 1;
         $sortOrder = isset($jsonBody['sort_order']) ? (int)$jsonBody['sort_order'] : 10;
 
-        if ($id === '' || $name === '' || $htmlContent === '') {
+        if (!preg_match('/^[A-Za-z0-9_\-]{2,64}$/', $id)) {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'error' => 'Mã Form (id) không hợp lệ!']);
+            exit;
+        }
+        if ($name === '' || strlen(trim($htmlContent)) < 15) {
             http_response_code(400);
             echo json_encode(['ok' => false, 'error' => 'Vui lòng nhập đầy đủ Tên Form và Nội dung mẫu Biên bản!']);
             exit;
