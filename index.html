@@ -4369,15 +4369,27 @@
     let gpsUnlockedForSession = false;
     let gpsManuallyEdited = false;
 
+    const GPS_PLACEHOLDER_CODES = new Set([
+      "THONGBAOSAU", "CHUACAPNHAT", "TPHCM", "HOCHIMINH", "HCM",
+      "BINHDUONG", "DONGNAI", "LONGAN", "TAYNINH", "BRVT", "BARIAVUNGTAU", "VIETNAM", "NONE", "NULL"
+    ]);
+
     function resolveGpsLinkForWarehouseOnly(khoName, diaChi) {
       const kCode = toCleanUpperCode(khoName || "");
       const aCode = toCleanUpperCode(diaChi || "");
+      if (GPS_PLACEHOLDER_CODES.has(kCode) && (!aCode || GPS_PLACEHOLDER_CODES.has(aCode))) {
+        return "";
+      }
       const kaKey = `${kCode}||${aCode}`;
       if ((kCode || aCode) && gpsMapsCache.byKhoAddr && gpsMapsCache.byKhoAddr[kaKey]) {
         return gpsMapsCache.byKhoAddr[kaKey];
       }
-      if (aCode && gpsMapsCache.byAddr[aCode]) return gpsMapsCache.byAddr[aCode];
-      if (kCode && gpsMapsCache.byKho[kCode]) return gpsMapsCache.byKho[kCode];
+      if (kCode && !GPS_PLACEHOLDER_CODES.has(kCode) && gpsMapsCache.byKho[kCode]) {
+        return gpsMapsCache.byKho[kCode];
+      }
+      if (!kCode && aCode && aCode.length >= 15 && !GPS_PLACEHOLDER_CODES.has(aCode) && gpsMapsCache.byAddr[aCode]) {
+        return gpsMapsCache.byAddr[aCode];
+      }
       return "";
     }
 
@@ -4550,10 +4562,14 @@
         const pid = String(po.idPo || "");
         const kCode = toCleanUpperCode(khoNhanHangPo);
         const aCode = toCleanUpperCode(diaChiNhanPo);
+        const kaKey = `${kCode}||${aCode}`;
         if (gpsLink) {
           if (pid) gpsMapsCache.byPo[pid] = gpsLink;
-          if (kCode) gpsMapsCache.byKho[kCode] = gpsLink;
-          if (aCode) gpsMapsCache.byAddr[aCode] = gpsLink;
+          if (kCode || aCode) gpsMapsCache.byKhoAddr[kaKey] = gpsLink;
+        } else {
+          if (pid) delete gpsMapsCache.byPo[pid];
+          if (kCode || aCode) delete gpsMapsCache.byKhoAddr[kaKey];
+        }
         } else {
           if (pid) delete gpsMapsCache.byPo[pid];
         }

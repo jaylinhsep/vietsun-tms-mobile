@@ -2350,6 +2350,13 @@ try {
         $byKho = [];
         $byAddr = [];
         $khoAddrCounts = [];
+        $addrKhoCounts = [];
+        $placeholderCodes = [
+            'THONGBAOSAU' => true, 'CHUACAPNHAT' => true, 'TPHCM' => true, 'HOCHIMINH' => true,
+            'HCM' => true, 'BINHDUONG' => true, 'DONGNAI' => true, 'LONGAN' => true,
+            'TAYNINH' => true, 'BRVT' => true, 'BARIAVUNGTAU' => true, 'VIETNAM' => true,
+            'NONE' => true, 'NULL' => true
+        ];
         try {
             $stTrip = $pdo->query("SELECT id_po, gps_link FROM tms_trip_gps WHERE gps_link IS NOT NULL AND gps_link != ''");
             if ($stTrip) {
@@ -2361,7 +2368,7 @@ try {
             }
             $tbl = $pdo->query("SHOW TABLES LIKE 'tms_warehouses_2026'")->fetchColumn();
             if ($tbl) {
-                // Đếm số địa chỉ khác nhau cho mỗi Tên kho để tránh gán nhầm byKho khi 1 công ty có nhiều chi nhánh/kho khác địa chỉ
+                // Đếm số địa chỉ khác nhau cho mỗi Tên kho VÀ số Tên kho khác nhau cho mỗi Địa chỉ để tránh gán nhầm định vị
                 $stAllWh = $pdo->query("SELECT kho_name, dia_chi, gps_link FROM tms_warehouses_2026");
                 $allWhRows = $stAllWh ? $stAllWh->fetchAll() : [];
                 foreach ($allWhRows as $w0) {
@@ -2369,6 +2376,7 @@ try {
                     $a0 = to_clean_code($w0['dia_chi'] ?? '');
                     if ($k0 !== '' && $a0 !== '') {
                         $khoAddrCounts[$k0][$a0] = true;
+                        $addrKhoCounts[$a0][$k0] = true;
                     }
                 }
                 foreach ($allWhRows as $w) {
@@ -2380,11 +2388,12 @@ try {
                         $kaKey = $kCode . '||' . $aCode;
                         if (!isset($byKhoAddr[$kaKey])) $byKhoAddr[$kaKey] = $lnk;
                     }
-                    if ($aCode !== '' && !isset($byAddr[$aCode])) {
+                    // Chỉ đưa vào byAddr khi địa chỉ đủ dài (>= 15 ký tự), không phải chuỗi placeholder, và không bị nhiều kho khác tên dùng chung
+                    if ($aCode !== '' && strlen($aCode) >= 15 && !isset($placeholderCodes[$aCode]) && count($addrKhoCounts[$aCode] ?? []) <= 1 && !isset($byAddr[$aCode])) {
                         $byAddr[$aCode] = $lnk;
                     }
                     // Chỉ fallback theo Tên kho khi kho đó không có nhiều địa chỉ khác nhau
-                    if ($kCode !== '' && count($khoAddrCounts[$kCode] ?? []) <= 1 && !isset($byKho[$kCode])) {
+                    if ($kCode !== '' && !isset($placeholderCodes[$kCode]) && count($khoAddrCounts[$kCode] ?? []) <= 1 && !isset($byKho[$kCode])) {
                         $byKho[$kCode] = $lnk;
                     }
                 }
@@ -2401,10 +2410,10 @@ try {
             $kCode = to_clean_code($tr['khoNhanHangPo'] ?? '');
             $aCode = to_clean_code($tr['diaChiNhanPo'] ?? '');
             $kaKey = $kCode . '||' . $aCode;
-            $lnk = $maps['byPo'][$pid]
-                ?? ($maps['byKhoAddr'][$kaKey]
-                ?? (($aCode !== '' ? ($maps['byAddr'][$aCode] ?? null) : null)
-                ?? ($maps['byKho'][$kCode] ?? '')));
+            $lnk = $maps['byKhoAddr'][$kaKey]
+                ?? ($maps['byKho'][$kCode]
+                ?? (($aCode !== '' && strlen($aCode) >= 15 ? ($maps['byAddr'][$aCode] ?? null) : null)
+                ?? ($maps['byPo'][$pid] ?? '')));
             $tr['_gpsLink'] = $lnk;
         }
         unset($tr);
