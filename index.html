@@ -4570,9 +4570,6 @@
           if (pid) delete gpsMapsCache.byPo[pid];
           if (kCode || aCode) delete gpsMapsCache.byKhoAddr[kaKey];
         }
-        } else {
-          if (pid) delete gpsMapsCache.byPo[pid];
-        }
         inp.classList.remove("saving");
         inp.classList.add("saved");
         dirtyFields.delete("gpsLink");
