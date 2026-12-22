@@ -2586,7 +2586,7 @@
                 autocomplete="off"
                 placeholder="Chọn hoặc gõ tên kho..."
                 onfocus="showWarehouseSuggestions()"
-                oninput="showWarehouseSuggestions()"
+                oninput="onWarehouseInputLive()"
                 onblur="onWarehouseBlur()"
               />
               <div class="ac-dropdown" id="ac_khoNhanHangPo"></div>
@@ -2609,7 +2609,7 @@
                 type="text"
                 class="form-control"
                 id="inp_diaChiNhanPo"
-                onchange="onFieldChanged('diaChiNhanPo')"
+                onchange="onAddressInputChanged()"
               />
             </div>
 
@@ -2637,13 +2637,17 @@
             <div class="form-group full" id="grp_gpsLink">
               <label>
                 <span>📍 Link định vị Google Maps (Tài xế & Vendor)</span>
-                <span id="gpsOpenPreviewLink" style="font-size:11px;"></span>
+                <span style="display:inline-flex;align-items:center;gap:8px;">
+                  <span id="gpsOpenPreviewLink" style="font-size:11px;"></span>
+                  <button type="button" id="btnUnlockGps" onclick="unlockGpsInputWithPass()" style="display:none;background:#fef3c7;color:#92400e;border:1px solid #f59e0b;border-radius:6px;padding:2px 8px;font-size:11px;font-weight:700;cursor:pointer;">🔒 Mở khóa sửa</button>
+                </span>
               </label>
               <input
                 type="url"
                 class="form-control"
                 id="inp_gpsLink"
                 placeholder="Dán link Google Maps (VD: https://maps.app.goo.gl/...)"
+                onclick="onGpsInputClick()"
                 oninput="updateGpsPreviewLink()"
                 onchange="saveWarehouseGpsLink()"
               />
@@ -3477,26 +3481,21 @@
     }
 
     async function fetchSingleCycleFromApi(cycleDateParam) {
-      const urlsToTry = [
-        `/api/index.php?route=return_json&ngay=${encodeURIComponent(cycleDateParam)}`,
-        `/api/return_json?ngay=${encodeURIComponent(cycleDateParam)}`
-      ];
-
-      let lastErr = null;
-      for (const url of urlsToTry) {
-        try {
-          const resp = await fetch(url, { cache: "no-store" });
-          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-          const text = await resp.text();
-          const cleaned = text.trim();
-          if (cleaned.startsWith("<")) throw new Error("Phản hồi HTML thay vì JSON");
-          const data = JSON.parse(cleaned);
-          if (Array.isArray(data)) return data;
-        } catch (err) {
-          lastErr = err;
-        }
+      const url = `/api/index.php?route=return_json&ngay=${encodeURIComponent(cycleDateParam)}`;
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 15000);
+      try {
+        const resp = await fetch(url, { cache: "no-store", signal: ctrl.signal });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const text = await resp.text();
+        const cleaned = text.trim();
+        if (cleaned.startsWith("<")) throw new Error("Phản hồi HTML thay vì JSON");
+        const data = JSON.parse(cleaned);
+        if (Array.isArray(data)) return data;
+        throw new Error("Dữ liệu không hợp lệ");
+      } finally {
+        clearTimeout(timer);
       }
-      throw lastErr || new Error("Không thể kết nối API");
     }
 
     async function fetchShipmentsFromApi(ngayParam) {
@@ -4356,9 +4355,10 @@
           };
           if (currentEditingPo) {
             const inpGps = document.getElementById("inp_gpsLink");
-            if (inpGps && !dirtyFields.has("gpsLink")) {
+            if (inpGps && !dirtyFields.has("gpsLink") && !gpsManuallyEdited) {
               inpGps.value = resolveGpsLinkForPo(currentEditingPo);
               updateGpsPreviewLink();
+              applyGpsLockState();
             }
           }
         }
@@ -4366,19 +4366,140 @@
     }
     setTimeout(() => { loadWarehouseGpsFromServer(); }, 600);
 
-    function resolveGpsLinkForPo(po) {
-      if (!po) return "";
-      const pid = String(po.idPo || "");
-      if (pid && gpsMapsCache.byPo[pid]) return gpsMapsCache.byPo[pid];
-      const kCode = toCleanUpperCode(po.khoNhanHangPo || "");
-      const aCode = toCleanUpperCode(po.diaChiNhanPo || "");
+    let gpsUnlockedForSession = false;
+    let gpsManuallyEdited = false;
+
+    const GPS_PLACEHOLDER_CODES = new Set([
+      "THONGBAOSAU", "CHUACAPNHAT", "TPHCM", "HOCHIMINH", "HCM",
+      "BINHDUONG", "DONGNAI", "LONGAN", "TAYNINH", "BRVT", "BARIAVUNGTAU", "VIETNAM", "NONE", "NULL"
+    ]);
+
+    function resolveGpsLinkForWarehouseOnly(khoName, diaChi) {
+      const kCode = toCleanUpperCode(khoName || "");
+      const aCode = toCleanUpperCode(diaChi || "");
+      if (GPS_PLACEHOLDER_CODES.has(kCode) && (!aCode || GPS_PLACEHOLDER_CODES.has(aCode))) {
+        return "";
+      }
       const kaKey = `${kCode}||${aCode}`;
       if ((kCode || aCode) && gpsMapsCache.byKhoAddr && gpsMapsCache.byKhoAddr[kaKey]) {
         return gpsMapsCache.byKhoAddr[kaKey];
       }
-      if (aCode && gpsMapsCache.byAddr[aCode]) return gpsMapsCache.byAddr[aCode];
-      if (kCode && gpsMapsCache.byKho[kCode]) return gpsMapsCache.byKho[kCode];
+      if (kCode && !GPS_PLACEHOLDER_CODES.has(kCode) && gpsMapsCache.byKho[kCode]) {
+        return gpsMapsCache.byKho[kCode];
+      }
+      if (!kCode && aCode && aCode.length >= 15 && !GPS_PLACEHOLDER_CODES.has(aCode) && gpsMapsCache.byAddr[aCode]) {
+        return gpsMapsCache.byAddr[aCode];
+      }
       return "";
+    }
+
+    function resolveGpsLinkForPo(po) {
+      if (!po) return "";
+      const pid = String(po.idPo || "");
+      const whGps = resolveGpsLinkForWarehouseOnly(po.khoNhanHangPo || "", po.diaChiNhanPo || "");
+      if (whGps) return whGps;
+      if (pid && gpsMapsCache.byPo[pid]) return gpsMapsCache.byPo[pid];
+      return "";
+    }
+
+    function applyGpsLockState() {
+      const inp = document.getElementById("inp_gpsLink");
+      const btn = document.getElementById("btnUnlockGps");
+      if (!inp) return;
+      const hasVal = (inp.value || "").trim() !== "";
+      if (hasVal && !gpsUnlockedForSession) {
+        inp.readOnly = true;
+        inp.style.background = "#f1f5f9";
+        inp.style.color = "#334155";
+        inp.style.cursor = "pointer";
+        inp.title = "Đang khóa bảo vệ — Bấm vào ô để COPY nhanh link định vị! Muốn sửa hãy bấm nút '🔒 Mở khóa sửa'.";
+        if (btn) {
+          btn.style.display = "inline-flex";
+          btn.textContent = "🔒 Mở khóa sửa";
+          btn.style.background = "#fef3c7";
+          btn.style.color = "#92400e";
+          btn.style.borderColor = "#f59e0b";
+        }
+      } else {
+        inp.readOnly = false;
+        inp.style.background = "";
+        inp.style.color = "";
+        inp.style.cursor = "";
+        inp.title = "";
+        if (btn) {
+          if (hasVal && gpsUnlockedForSession) {
+            btn.style.display = "inline-flex";
+            btn.textContent = "🔓 Đã mở khóa";
+            btn.style.background = "#dcfce7";
+            btn.style.color = "#166534";
+            btn.style.borderColor = "#86efac";
+          } else {
+            btn.style.display = "none";
+          }
+        }
+      }
+    }
+
+    function onGpsInputClick() {
+      const inp = document.getElementById("inp_gpsLink");
+      if (!inp || !inp.readOnly) return;
+      const val = (inp.value || "").trim();
+      if (!val) return;
+      inp.select();
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(val).catch(() => {});
+        } else {
+          document.execCommand("copy");
+        }
+        showToast("📋 Đã copy link định vị Google Maps!", "success");
+      } catch (_) {}
+    }
+
+    function onWarehouseInputLive() {
+      showWarehouseSuggestions();
+      if (!currentEditingPo) return;
+      const val = (document.getElementById("inp_khoNhanHangPo")?.value || "").trim();
+      if (val !== (currentEditingPo.khoNhanHangPo || "").trim()) {
+        refreshGpsForNewWarehouse(null);
+      }
+    }
+
+    function unlockGpsInputWithPass() {
+      if (gpsUnlockedForSession) return;
+      const pass = prompt("🔒 Kho này đã có định vị.\nVui lòng nhập mật khẩu để mở khóa chỉnh sửa / xóa:");
+      if (pass === null) return;
+      if (pass.trim() === "1") {
+        gpsUnlockedForSession = true;
+        applyGpsLockState();
+        const inp = document.getElementById("inp_gpsLink");
+        if (inp) inp.focus();
+        showToast("🔓 Đã mở khóa chỉnh sửa định vị!", "success");
+      } else {
+        showToast("❌ Sai mật khẩu mở khóa định vị!", "error");
+      }
+    }
+
+    function refreshGpsForNewWarehouse(explicitGps = null) {
+      const inpGps = document.getElementById("inp_gpsLink");
+      if (!inpGps) return;
+      const newKho = (document.getElementById("inp_khoNhanHangPo")?.value || "").trim();
+      const newDia = (document.getElementById("inp_diaChiNhanPo")?.value || "").trim();
+      const nextGps = explicitGps !== null
+        ? String(explicitGps || "").trim()
+        : resolveGpsLinkForWarehouseOnly(newKho, newDia);
+
+      gpsUnlockedForSession = false;
+      gpsManuallyEdited = false;
+      lastSavedGpsSignature = "";
+      inpGps.value = nextGps;
+      updateGpsPreviewLink();
+      applyGpsLockState();
+    }
+
+    function onAddressInputChanged() {
+      onFieldChanged("diaChiNhanPo");
+      refreshGpsForNewWarehouse(null);
     }
 
     function updateGpsPreviewLink() {
@@ -4400,6 +4521,11 @@
       if (!currentEditingPo) return;
       const inp = document.getElementById("inp_gpsLink");
       if (!inp) return;
+      if (inp.readOnly) {
+        showToast("🔒 Kho đã có định vị nên đang khóa cứng. Vui lòng nhập mật khẩu để mở khóa trước khi sửa!", "error");
+        return;
+      }
+      gpsManuallyEdited = true;
       const gpsLink = (inp.value || "").trim();
       const po = currentEditingPo;
       const khoNhanHangPo = (document.getElementById("inp_khoNhanHangPo")?.value || po.khoNhanHangPo || "").trim();
@@ -4431,15 +4557,18 @@
           throw new Error((data && data.error) || "Không thể lưu định vị");
         }
         lastSavedGpsSignature = sig;
+        gpsUnlockedForSession = false;
+        applyGpsLockState();
         const pid = String(po.idPo || "");
         const kCode = toCleanUpperCode(khoNhanHangPo);
         const aCode = toCleanUpperCode(diaChiNhanPo);
+        const kaKey = `${kCode}||${aCode}`;
         if (gpsLink) {
           if (pid) gpsMapsCache.byPo[pid] = gpsLink;
-          if (kCode) gpsMapsCache.byKho[kCode] = gpsLink;
-          if (aCode) gpsMapsCache.byAddr[aCode] = gpsLink;
+          if (kCode || aCode) gpsMapsCache.byKhoAddr[kaKey] = gpsLink;
         } else {
           if (pid) delete gpsMapsCache.byPo[pid];
+          if (kCode || aCode) delete gpsMapsCache.byKhoAddr[kaKey];
         }
         inp.classList.remove("saving");
         inp.classList.add("saved");
@@ -5591,9 +5720,12 @@
 
       const inpGpsEl = document.getElementById("inp_gpsLink");
       if (inpGpsEl) {
+        gpsUnlockedForSession = false;
+        gpsManuallyEdited = false;
         lastSavedGpsSignature = "";
         inpGpsEl.value = resolveGpsLinkForPo(po);
         updateGpsPreviewLink();
+        applyGpsLockState();
       }
 
       const grpGnkdEl = document.getElementById("grp_nhanVienGnkdPo");
@@ -6047,11 +6179,8 @@
         inpDiaChi.value = item.diaChi;
         onFieldChanged("diaChiNhanPo");
       }
-      const inpGps = document.getElementById("inp_gpsLink");
-      if (item.gpsLink && inpGps && !inpGps.value.trim()) {
-        inpGps.value = item.gpsLink;
-        updateGpsPreviewLink();
-      }
+      // Khi đổi sang kho khác từ gợi ý: cập nhật đúng định vị của kho mới (nếu kho mới chưa có -> xóa trống, tuyệt đối không lấy định vị kho cũ!)
+      refreshGpsForNewWarehouse(item.gpsLink ? item.gpsLink : null);
 
       setTimeout(() => { isSelectingSuggestion = false; }, 300);
     }
@@ -6067,6 +6196,8 @@
             document.getElementById("modalCustomerName").textContent = `🏭 Kho: ${val}`;
           }
           onFieldChanged("khoNhanHangPo");
+          // Khi gõ đổi tên kho khác: reset định vị theo kho mới (tránh quên xóa làm định vị cũ gán sang tên kho mới)
+          refreshGpsForNewWarehouse(null);
         }
       }, 220);
     }
@@ -6324,7 +6455,10 @@
             const kVal = (document.getElementById("inp_khoNhanHangPo")?.value || currentEditingPo.khoNhanHangPo || "").trim();
             const dVal = (document.getElementById("inp_diaChiNhanPo")?.value || currentEditingPo.diaChiNhanPo || "").trim();
             const tVal = (document.getElementById("inp_tinhNhanPo")?.value || currentEditingPo.tinhNhanPo || "").trim();
-            const gVal = (document.getElementById("inp_gpsLink")?.value || "").trim();
+            const inpGpsSync = document.getElementById("inp_gpsLink");
+            const rawGVal = (inpGpsSync?.value || "").trim();
+            // Chỉ gửi kèm gpsLink nếu link đó thực sự thuộc về kho mới hoặc người dùng đã mở khóa/nhập mới cho kho này
+            const safeGVal = (gpsManuallyEdited || rawGVal === resolveGpsLinkForWarehouseOnly(kVal, dVal)) ? rawGVal : "";
             if (kVal || dVal) {
               fetch("/api/index.php?route=cuoc/sync-one-warehouse", {
                 method: "POST",
@@ -6335,7 +6469,7 @@
                   tinhNhanPo: tVal,
                   tenKhachPo: currentEditingPo.tenKhachPo || "",
                   xuatNhapPo: currentEditingPo.xuatNhapPo || "N",
-                  gpsLink: gVal
+                  gpsLink: safeGVal
                 })
               }).catch(() => {});
             }
@@ -6397,7 +6531,7 @@
         }
 
         const inpGps = document.getElementById("inp_gpsLink");
-        if (inpGps && inpGps.value.trim() !== resolveGpsLinkForPo(currentEditingPo)) {
+        if (inpGps && !inpGps.readOnly && inpGps.value.trim() !== resolveGpsLinkForPo(currentEditingPo)) {
           await saveWarehouseGpsLink();
         }
 
@@ -7771,6 +7905,9 @@
       const cleanKhach = toCleanUpperCode(rawKhach);
 
       if (cleanKho || cleanKhach) {
+        let bestMatch = null;
+        let bestScore = -1;
+
         for (const tpl of bbTemplatesList) {
           if (tpl.id === "STANDARD" || !Number(tpl.is_active ?? 1)) continue;
 
@@ -7787,33 +7924,54 @@
 
           // Kiểm tra khớp Khách Hàng (nếu Form có khai báo Từ khóa Khách Hàng)
           let custMatch = true;
+          let matchedCustLen = 0;
           if (custKwList.length > 0) {
-            custMatch = custKwList.some(kw => {
+            custMatch = false;
+            for (const kw of custKwList) {
               const cKw = toCleanUpperCode(kw);
-              return cKw && (cleanKhach.includes(cKw) || rawKhach.toUpperCase().includes(kw.toUpperCase()));
-            });
+              if (cKw && (cleanKhach.includes(cKw) || rawKhach.toUpperCase().includes(kw.toUpperCase()))) {
+                custMatch = true;
+                if (cKw.length > matchedCustLen) matchedCustLen = cKw.length;
+              }
+            }
           }
 
           // Kiểm tra khớp Kho Nhận (nếu Form có khai báo Từ khóa Kho Nhận)
           let khoMatch = true;
+          let matchedKhoLen = 0;
           if (khoKwList.length > 0) {
-            khoMatch = khoKwList.some(kw => {
+            khoMatch = false;
+            for (const kw of khoKwList) {
               const cKw = toCleanUpperCode(kw);
-              return cKw && (cleanKho.includes(cKw) || rawKho.toUpperCase().includes(kw.toUpperCase()));
-            });
+              if (cKw && (cleanKho.includes(cKw) || rawKho.toUpperCase().includes(kw.toUpperCase()))) {
+                khoMatch = true;
+                if (cKw.length > matchedKhoLen) matchedKhoLen = cKw.length;
+              }
+            }
           }
 
           if (custMatch && khoMatch) {
-            const res = {
-              id: tpl.id,
-              code: tpl.id,
-              name: tpl.name,
-              shortBadge: tpl.short_badge || "Form Riêng",
-              html_content: tpl.html_content
-            };
-            bbTemplateCacheByKho.set(cacheKey, res);
-            return res;
+            // Ưu tiên cao nhất cho Form khớp CẢ Khách Hàng + Kho Nhận (30000), kế đến chỉ Kho Nhận (20000), rồi chỉ Khách Hàng (10000)
+            const tier = (custKwList.length > 0 && khoKwList.length > 0)
+              ? 30000
+              : (khoKwList.length > 0 ? 20000 : 10000);
+            const score = tier + matchedCustLen + matchedKhoLen;
+            if (score > bestScore) {
+              bestScore = score;
+              bestMatch = {
+                id: tpl.id,
+                code: tpl.id,
+                name: tpl.name,
+                shortBadge: tpl.short_badge || "Form Riêng",
+                html_content: tpl.html_content
+              };
+            }
           }
+        }
+
+        if (bestMatch) {
+          bbTemplateCacheByKho.set(cacheKey, bestMatch);
+          return bestMatch;
         }
       }
 

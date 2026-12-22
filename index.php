@@ -7912,6 +7912,9 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
       const cleanKhach = toCleanUpperCode(rawKhach);
 
       if (cleanKho || cleanKhach) {
+        let bestMatch = null;
+        let bestScore = -1;
+
         for (const tpl of bbTemplatesList) {
           if (tpl.id === "STANDARD" || !Number(tpl.is_active ?? 1)) continue;
 
@@ -7928,33 +7931,54 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
 
           // Kiểm tra khớp Khách Hàng (nếu Form có khai báo Từ khóa Khách Hàng)
           let custMatch = true;
+          let matchedCustLen = 0;
           if (custKwList.length > 0) {
-            custMatch = custKwList.some(kw => {
+            custMatch = false;
+            for (const kw of custKwList) {
               const cKw = toCleanUpperCode(kw);
-              return cKw && (cleanKhach.includes(cKw) || rawKhach.toUpperCase().includes(kw.toUpperCase()));
-            });
+              if (cKw && (cleanKhach.includes(cKw) || rawKhach.toUpperCase().includes(kw.toUpperCase()))) {
+                custMatch = true;
+                if (cKw.length > matchedCustLen) matchedCustLen = cKw.length;
+              }
+            }
           }
 
           // Kiểm tra khớp Kho Nhận (nếu Form có khai báo Từ khóa Kho Nhận)
           let khoMatch = true;
+          let matchedKhoLen = 0;
           if (khoKwList.length > 0) {
-            khoMatch = khoKwList.some(kw => {
+            khoMatch = false;
+            for (const kw of khoKwList) {
               const cKw = toCleanUpperCode(kw);
-              return cKw && (cleanKho.includes(cKw) || rawKho.toUpperCase().includes(kw.toUpperCase()));
-            });
+              if (cKw && (cleanKho.includes(cKw) || rawKho.toUpperCase().includes(kw.toUpperCase()))) {
+                khoMatch = true;
+                if (cKw.length > matchedKhoLen) matchedKhoLen = cKw.length;
+              }
+            }
           }
 
           if (custMatch && khoMatch) {
-            const res = {
-              id: tpl.id,
-              code: tpl.id,
-              name: tpl.name,
-              shortBadge: tpl.short_badge || "Form Riêng",
-              html_content: tpl.html_content
-            };
-            bbTemplateCacheByKho.set(cacheKey, res);
-            return res;
+            // Ưu tiên cao nhất cho Form khớp CẢ Khách Hàng + Kho Nhận (30000), kế đến chỉ Kho Nhận (20000), rồi chỉ Khách Hàng (10000)
+            const tier = (custKwList.length > 0 && khoKwList.length > 0)
+              ? 30000
+              : (khoKwList.length > 0 ? 20000 : 10000);
+            const score = tier + matchedCustLen + matchedKhoLen;
+            if (score > bestScore) {
+              bestScore = score;
+              bestMatch = {
+                id: tpl.id,
+                code: tpl.id,
+                name: tpl.name,
+                shortBadge: tpl.short_badge || "Form Riêng",
+                html_content: tpl.html_content
+              };
+            }
           }
+        }
+
+        if (bestMatch) {
+          bbTemplateCacheByKho.set(cacheKey, bestMatch);
+          return bestMatch;
         }
       }
 
