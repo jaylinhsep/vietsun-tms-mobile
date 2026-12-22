@@ -2609,7 +2609,7 @@
                 type="text"
                 class="form-control"
                 id="inp_diaChiNhanPo"
-                onchange="onFieldChanged('diaChiNhanPo')"
+                onchange="onAddressInputChanged()"
               />
             </div>
 
@@ -2637,7 +2637,10 @@
             <div class="form-group full" id="grp_gpsLink">
               <label>
                 <span>📍 Link định vị Google Maps (Tài xế & Vendor)</span>
-                <span id="gpsOpenPreviewLink" style="font-size:11px;"></span>
+                <span style="display:inline-flex;align-items:center;gap:8px;">
+                  <span id="gpsOpenPreviewLink" style="font-size:11px;"></span>
+                  <button type="button" id="btnUnlockGps" onclick="unlockGpsInputWithPass()" style="display:none;background:#fef3c7;color:#92400e;border:1px solid #f59e0b;border-radius:6px;padding:2px 8px;font-size:11px;font-weight:700;cursor:pointer;">🔒 Mở khóa sửa</button>
+                </span>
               </label>
               <input
                 type="url"
@@ -4351,9 +4354,10 @@
           };
           if (currentEditingPo) {
             const inpGps = document.getElementById("inp_gpsLink");
-            if (inpGps && !dirtyFields.has("gpsLink")) {
+            if (inpGps && !dirtyFields.has("gpsLink") && !gpsManuallyEdited) {
               inpGps.value = resolveGpsLinkForPo(currentEditingPo);
               updateGpsPreviewLink();
+              applyGpsLockState();
             }
           }
         }
@@ -4361,12 +4365,12 @@
     }
     setTimeout(() => { loadWarehouseGpsFromServer(); }, 600);
 
-    function resolveGpsLinkForPo(po) {
-      if (!po) return "";
-      const pid = String(po.idPo || "");
-      if (pid && gpsMapsCache.byPo[pid]) return gpsMapsCache.byPo[pid];
-      const kCode = toCleanUpperCode(po.khoNhanHangPo || "");
-      const aCode = toCleanUpperCode(po.diaChiNhanPo || "");
+    let gpsUnlockedForSession = false;
+    let gpsManuallyEdited = false;
+
+    function resolveGpsLinkForWarehouseOnly(khoName, diaChi) {
+      const kCode = toCleanUpperCode(khoName || "");
+      const aCode = toCleanUpperCode(diaChi || "");
       const kaKey = `${kCode}||${aCode}`;
       if ((kCode || aCode) && gpsMapsCache.byKhoAddr && gpsMapsCache.byKhoAddr[kaKey]) {
         return gpsMapsCache.byKhoAddr[kaKey];
@@ -4374,6 +4378,90 @@
       if (aCode && gpsMapsCache.byAddr[aCode]) return gpsMapsCache.byAddr[aCode];
       if (kCode && gpsMapsCache.byKho[kCode]) return gpsMapsCache.byKho[kCode];
       return "";
+    }
+
+    function resolveGpsLinkForPo(po) {
+      if (!po) return "";
+      const pid = String(po.idPo || "");
+      const whGps = resolveGpsLinkForWarehouseOnly(po.khoNhanHangPo || "", po.diaChiNhanPo || "");
+      if (whGps) return whGps;
+      if (pid && gpsMapsCache.byPo[pid]) return gpsMapsCache.byPo[pid];
+      return "";
+    }
+
+    function applyGpsLockState() {
+      const inp = document.getElementById("inp_gpsLink");
+      const btn = document.getElementById("btnUnlockGps");
+      if (!inp) return;
+      const hasVal = (inp.value || "").trim() !== "";
+      if (hasVal && !gpsUnlockedForSession) {
+        inp.readOnly = true;
+        inp.style.background = "#f1f5f9";
+        inp.style.color = "#334155";
+        inp.style.cursor = "not-allowed";
+        inp.title = "Kho đã có định vị nên bị khóa cứng. Bấm nút '🔒 Mở khóa sửa' và nhập pass để sửa.";
+        if (btn) {
+          btn.style.display = "inline-flex";
+          btn.textContent = "🔒 Mở khóa sửa";
+          btn.style.background = "#fef3c7";
+          btn.style.color = "#92400e";
+          btn.style.borderColor = "#f59e0b";
+        }
+      } else {
+        inp.readOnly = false;
+        inp.style.background = "";
+        inp.style.color = "";
+        inp.style.cursor = "";
+        inp.title = "";
+        if (btn) {
+          if (hasVal && gpsUnlockedForSession) {
+            btn.style.display = "inline-flex";
+            btn.textContent = "🔓 Đã mở khóa";
+            btn.style.background = "#dcfce7";
+            btn.style.color = "#166534";
+            btn.style.borderColor = "#86efac";
+          } else {
+            btn.style.display = "none";
+          }
+        }
+      }
+    }
+
+    function unlockGpsInputWithPass() {
+      if (gpsUnlockedForSession) return;
+      const pass = prompt("🔒 Kho này đã có định vị.\nVui lòng nhập mật khẩu để mở khóa chỉnh sửa / xóa:");
+      if (pass === null) return;
+      if (pass.trim() === "1") {
+        gpsUnlockedForSession = true;
+        applyGpsLockState();
+        const inp = document.getElementById("inp_gpsLink");
+        if (inp) inp.focus();
+        showToast("🔓 Đã mở khóa chỉnh sửa định vị!", "success");
+      } else {
+        showToast("❌ Sai mật khẩu mở khóa định vị!", "error");
+      }
+    }
+
+    function refreshGpsForNewWarehouse(explicitGps = null) {
+      const inpGps = document.getElementById("inp_gpsLink");
+      if (!inpGps) return;
+      const newKho = (document.getElementById("inp_khoNhanHangPo")?.value || "").trim();
+      const newDia = (document.getElementById("inp_diaChiNhanPo")?.value || "").trim();
+      const nextGps = explicitGps !== null
+        ? String(explicitGps || "").trim()
+        : resolveGpsLinkForWarehouseOnly(newKho, newDia);
+
+      gpsUnlockedForSession = false;
+      gpsManuallyEdited = false;
+      lastSavedGpsSignature = "";
+      inpGps.value = nextGps;
+      updateGpsPreviewLink();
+      applyGpsLockState();
+    }
+
+    function onAddressInputChanged() {
+      onFieldChanged("diaChiNhanPo");
+      refreshGpsForNewWarehouse(null);
     }
 
     function updateGpsPreviewLink() {
@@ -4395,6 +4483,11 @@
       if (!currentEditingPo) return;
       const inp = document.getElementById("inp_gpsLink");
       if (!inp) return;
+      if (inp.readOnly) {
+        showToast("🔒 Kho đã có định vị nên đang khóa cứng. Vui lòng nhập mật khẩu để mở khóa trước khi sửa!", "error");
+        return;
+      }
+      gpsManuallyEdited = true;
       const gpsLink = (inp.value || "").trim();
       const po = currentEditingPo;
       const khoNhanHangPo = (document.getElementById("inp_khoNhanHangPo")?.value || po.khoNhanHangPo || "").trim();
@@ -4426,6 +4519,8 @@
           throw new Error((data && data.error) || "Không thể lưu định vị");
         }
         lastSavedGpsSignature = sig;
+        gpsUnlockedForSession = false;
+        applyGpsLockState();
         const pid = String(po.idPo || "");
         const kCode = toCleanUpperCode(khoNhanHangPo);
         const aCode = toCleanUpperCode(diaChiNhanPo);
@@ -5586,9 +5681,12 @@
 
       const inpGpsEl = document.getElementById("inp_gpsLink");
       if (inpGpsEl) {
+        gpsUnlockedForSession = false;
+        gpsManuallyEdited = false;
         lastSavedGpsSignature = "";
         inpGpsEl.value = resolveGpsLinkForPo(po);
         updateGpsPreviewLink();
+        applyGpsLockState();
       }
 
       const grpGnkdEl = document.getElementById("grp_nhanVienGnkdPo");
@@ -6042,11 +6140,8 @@
         inpDiaChi.value = item.diaChi;
         onFieldChanged("diaChiNhanPo");
       }
-      const inpGps = document.getElementById("inp_gpsLink");
-      if (item.gpsLink && inpGps && !inpGps.value.trim()) {
-        inpGps.value = item.gpsLink;
-        updateGpsPreviewLink();
-      }
+      // Khi đổi sang kho khác từ gợi ý: cập nhật đúng định vị của kho mới (nếu kho mới chưa có -> xóa trống, tuyệt đối không lấy định vị kho cũ!)
+      refreshGpsForNewWarehouse(item.gpsLink ? item.gpsLink : null);
 
       setTimeout(() => { isSelectingSuggestion = false; }, 300);
     }
@@ -6062,6 +6157,8 @@
             document.getElementById("modalCustomerName").textContent = `🏭 Kho: ${val}`;
           }
           onFieldChanged("khoNhanHangPo");
+          // Khi gõ đổi tên kho khác: reset định vị theo kho mới (tránh quên xóa làm định vị cũ gán sang tên kho mới)
+          refreshGpsForNewWarehouse(null);
         }
       }, 220);
     }
@@ -6319,7 +6416,10 @@
             const kVal = (document.getElementById("inp_khoNhanHangPo")?.value || currentEditingPo.khoNhanHangPo || "").trim();
             const dVal = (document.getElementById("inp_diaChiNhanPo")?.value || currentEditingPo.diaChiNhanPo || "").trim();
             const tVal = (document.getElementById("inp_tinhNhanPo")?.value || currentEditingPo.tinhNhanPo || "").trim();
-            const gVal = (document.getElementById("inp_gpsLink")?.value || "").trim();
+            const inpGpsSync = document.getElementById("inp_gpsLink");
+            const rawGVal = (inpGpsSync?.value || "").trim();
+            // Chỉ gửi kèm gpsLink nếu link đó thực sự thuộc về kho mới hoặc người dùng đã mở khóa/nhập mới cho kho này
+            const safeGVal = (gpsManuallyEdited || rawGVal === resolveGpsLinkForWarehouseOnly(kVal, dVal)) ? rawGVal : "";
             if (kVal || dVal) {
               fetch("/api/index.php?route=cuoc/sync-one-warehouse", {
                 method: "POST",
@@ -6330,7 +6430,7 @@
                   tinhNhanPo: tVal,
                   tenKhachPo: currentEditingPo.tenKhachPo || "",
                   xuatNhapPo: currentEditingPo.xuatNhapPo || "N",
-                  gpsLink: gVal
+                  gpsLink: safeGVal
                 })
               }).catch(() => {});
             }
@@ -6392,7 +6492,7 @@
         }
 
         const inpGps = document.getElementById("inp_gpsLink");
-        if (inpGps && inpGps.value.trim() !== resolveGpsLinkForPo(currentEditingPo)) {
+        if (inpGps && !inpGps.readOnly && inpGps.value.trim() !== resolveGpsLinkForPo(currentEditingPo)) {
           await saveWarehouseGpsLink();
         }
 
