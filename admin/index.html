@@ -481,6 +481,7 @@
     <div class="nav-links">
       <button type="button" class="btn-notify notify-need" id="btnNotifyAdmin" onclick="handleNotifyButtonClick()" title="Bật / Cài đặt thông báo">🔔</button>
       <button type="button" class="btn-install" id="btnInstallAdmin" onclick="handleInstallAdminApp()">📲 APP</button>
+      <a href="/dieudo" id="linkDieudoSite">📋 ĐIỀU ĐỘ</a>
       <a href="https://vietsun.site/vendor" id="linkVendorSite">🏢 VENDOR</a>
       <a href="https://vietsun.site/driver" id="linkDriverSite">🚛 DRIVER</a>
       <button onclick="logoutAdmin()" style="background:rgba(220,38,38,0.85);">🔒 LOCK</button>
@@ -530,7 +531,7 @@
     <div id="sectionApprovals">
       <div class="toolbar">
         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;flex:1;width:100%;">
-          <select id="filterApprovalStatus" class="form-control" style="flex:1 1 140px;min-width:130px;max-width:210px;font-weight:700;" onchange="approvalRenderLimit=300;renderApprovals()">
+          <select id="filterApprovalStatus" class="form-control" style="flex:1 1 140px;min-width:130px;max-width:210px;font-weight:700;" onchange="onApprovalStatusFilterChange()">
             <option value="PENDING">⏳ Đang chờ duyệt</option>
             <option value="APPROVED">✅ Đã duyệt đẩy TMS</option>
             <option value="REJECTED">❌ Đã từ chối</option>
@@ -1708,10 +1709,21 @@
     function getApprovalDateQueryParams() {
       const f = document.getElementById('filterApprovalFromDate')?.value || '';
       const t = document.getElementById('filterApprovalToDate')?.value || '';
+      const st = document.getElementById('filterApprovalStatus')?.value || 'PENDING';
       const p = [];
       if (f) p.push('fromDate=' + encodeURIComponent(f));
       if (t) p.push('toDate=' + encodeURIComponent(t));
+      if (!f && !t && st === 'PENDING') p.push('lite=1');
       return p.length ? '&' + p.join('&') : '';
+    }
+
+    function onApprovalStatusFilterChange() {
+      approvalRenderLimit = 300;
+      renderApprovals();
+      const st = document.getElementById('filterApprovalStatus')?.value || 'PENDING';
+      if (st !== 'PENDING') {
+        pollPendingApprovals();
+      }
     }
 
     function toggleApprovalDatePopover(forceState) {
@@ -1761,7 +1773,8 @@
       isPollingApprovals = true;
       try {
         const res = await fetch(`${API_BASE}/admin/pending-approvals${getApprovalDateQueryParams()}`, {
-          headers: getAdminHeaders()
+          headers: getAdminHeaders(),
+          cache: 'no-store'
         });
         if (res.status === 401 || res.status === 403) {
           logoutAdmin();
@@ -1852,7 +1865,8 @@
     async function loadOverview() {
       try {
         const res = await fetch(`${API_BASE}/admin/overview${getApprovalDateQueryParams()}`, {
-          headers: getAdminHeaders()
+          headers: getAdminHeaders(),
+          cache: 'no-store'
         });
         if (res.status === 401 || res.status === 403) {
           logoutAdmin();
