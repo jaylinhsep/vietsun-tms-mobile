@@ -2421,6 +2421,104 @@ try {
         unset($tr);
     };
 
+    $attachTmsNotesToTrips = function($pdo, &$trips, $forceRefresh = false) {
+        if (empty($trips)) return;
+        $cleanNote = function($v) {
+            $s = trim((string)$v);
+            return ($s === '' || $s === '.' || $s === '--') ? '' : $s;
+        };
+
+        $needMapLookup = false;
+        foreach ($trips as $tr) {
+            if (!isset($tr['notePo']) && !isset($tr['ghiChuPo'])) {
+                $needMapLookup = true;
+                break;
+            }
+        }
+
+        $debitNotesMap = [];
+        if ($needMapLookup) {
+            $files = glob(sys_get_temp_dir() . '/vietsun_debit_map_v8_*.json') ?: [];
+            foreach ($files as $df) {
+                $arr = json_decode(@file_get_contents($df), true);
+                if (is_array($arr)) {
+                    foreach ($arr as $pid => $dInfo) {
+                        $np = $cleanNote($dInfo['notePo'] ?? '');
+                        $gc = $cleanNote($dInfo['ghiChuPo'] ?? '');
+                        if ($np !== '' || $gc !== '') {
+                            if (!isset($debitNotesMap[$pid])) $debitNotesMap[$pid] = [];
+                            if ($np !== '') $debitNotesMap[$pid]['notePo'] = $np;
+                            if ($gc !== '') $debitNotesMap[$pid]['ghiChuPo'] = $gc;
+                        }
+                    }
+                }
+            }
+            if (empty($debitNotesMap) || $forceRefresh) {
+                $recentMap = fetch_tms_debit_map(date('Y-m-d', strtotime('-7 days')), date('Y-m-d', strtotime('+5 days')), $forceRefresh);
+                if (is_array($recentMap)) {
+                    foreach ($recentMap as $pid => $dInfo) {
+                        $np = $cleanNote($dInfo['notePo'] ?? '');
+                        $gc = $cleanNote($dInfo['ghiChuPo'] ?? '');
+                        if ($np !== '' || $gc !== '') {
+                            if (!isset($debitNotesMap[$pid])) $debitNotesMap[$pid] = [];
+                            if ($np !== '') $debitNotesMap[$pid]['notePo'] = $np;
+                            if ($gc !== '') $debitNotesMap[$pid]['ghiChuPo'] = $gc;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Bổ sung Note đã chỉnh sửa / đồng bộ mới nhất từ tms_tt_status
+        $ttNotesMap = [];
+        $ttCacheFile = sys_get_temp_dir() . '/vietsun_tt_checked_v2.json';
+        if (file_exists($ttCacheFile)) {
+            $ttCached = json_decode(@file_get_contents($ttCacheFile), true);
+            if (is_array($ttCached) && !empty($ttCached['notesMap']) && is_array($ttCached['notesMap'])) {
+                $ttNotesMap = $ttCached['notesMap'];
+            }
+        }
+        try {
+            $stNotes = $pdo->query("SELECT `id_po`, `note_po` FROM `tms_tt_status` WHERE `note_po` IS NOT NULL");
+            if ($stNotes) {
+                foreach ($stNotes->fetchAll() as $nr) {
+                    $pid = (string)$nr['id_po'];
+                    $nv = $cleanNote($nr['note_po']);
+                    if ($nv !== '') {
+                        $ttNotesMap[$pid] = $nv;
+                    } else {
+                        unset($ttNotesMap[$pid]);
+                    }
+                }
+            }
+        } catch (Exception $e) {}
+
+        foreach ($trips as &$tr) {
+            $pid = (string)($tr['idPo'] ?? '');
+            $np = $cleanNote($tr['notePo'] ?? '');
+            $gc = $cleanNote($tr['ghiChuPo'] ?? '');
+            if ($np === '' && isset($debitNotesMap[$pid]['notePo'])) {
+                $np = $debitNotesMap[$pid]['notePo'];
+            }
+            if ($gc === '' && isset($debitNotesMap[$pid]['ghiChuPo'])) {
+                $gc = $debitNotesMap[$pid]['ghiChuPo'];
+            }
+            if (isset($ttNotesMap[$pid])) {
+                $np = $cleanNote($ttNotesMap[$pid]);
+            }
+            $tr['notePo'] = $np;
+            $tr['ghiChuPo'] = $gc;
+
+            $parts = [];
+            if ($np !== '') $parts[] = $np;
+            if ($gc !== '' && mb_strtolower($gc, 'UTF-8') !== mb_strtolower($np, 'UTF-8')) {
+                $parts[] = $gc;
+            }
+            $tr['_tmsNote'] = implode(' • ', $parts);
+        }
+        unset($tr);
+    };
+
     if ($route === 'gnkd_map' || $route === 'api/gnkd_map') {
         $force = !empty($_GET['refresh']);
         $gnkdCacheFile = sys_get_temp_dir() . '/vietsun_gnkd_map_v1.json';
@@ -6006,6 +6104,7 @@ try {
         }
 
         $attachGpsToTrips($pdo, $myTrips);
+        $attachTmsNotesToTrips($pdo, $myTrips, $forceRefresh);
 
         echo json_encode([
             'ok'          => true,
@@ -6331,6 +6430,7 @@ try {
         }
 
         $attachGpsToTrips($pdo, $vendorTrips);
+        $attachTmsNotesToTrips($pdo, $vendorTrips, $forceRefresh);
 
         echo json_encode([
             'ok'          => true,
