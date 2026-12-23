@@ -384,9 +384,9 @@
     @media (max-width: 640px) {
       .admin-nav { padding: max(10px, env(safe-area-inset-top)) 10px 10px; gap: 8px; }
       .nav-title { font-size: 14.5px; line-height: 1.3; width: 100%; }
-      .nav-links { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-      .nav-links a, .nav-links button { width: 100%; min-width: 0; padding: 7px 5px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; justify-content: center; gap: 3px; }
-      #btnNotifyAdmin { width: 100%; padding: 7px 5px; font-size: 11px; }
+      .nav-links { width: 100%; display: flex; flex-wrap: nowrap; justify-content: space-between; gap: 4px; }
+      .nav-links a, .nav-links button { min-width: 0; padding: 6px 4px; font-size: 10.5px; white-space: nowrap; flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; justify-content: center; gap: 3px; }
+      #btnNotifyAdmin { flex: 0 0 auto; width: auto; padding: 6px 9px; font-size: 13px; }
       .admin-notify-banner { padding: 10px 12px; gap: 8px; flex-wrap: wrap; max-width: 100%; }
       .container { margin: 12px auto; padding: 0 10px; max-width: 100%; }
       .stats-row { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin-bottom: 10px; }
@@ -488,9 +488,8 @@
       </div>
     </div>
     <div class="nav-links">
-      <button type="button" class="btn-notify notify-need" id="btnNotifyAdmin" onclick="handleNotifyButtonClick()" title="Bật / Cài đặt thông báo">🔔 TB</button>
+      <button type="button" class="btn-notify notify-need" id="btnNotifyAdmin" onclick="handleNotifyButtonClick()" title="Bật / Cài đặt thông báo">🔔</button>
       <button type="button" class="btn-install" id="btnInstallAdmin" onclick="handleInstallAdminApp()">📲 APP</button>
-      <a href="/dieudo" id="linkDieudoSite">📋 ĐIỀU ĐỘ</a>
       <a href="https://vietsun.site/vendor" id="linkVendorSite">🏢 VENDOR</a>
       <a href="https://vietsun.site/driver" id="linkDriverSite">🚛 DRIVER</a>
       <button onclick="logoutAdmin()" style="background:rgba(220,38,38,0.85);">🔒 LOCK</button>
@@ -1192,19 +1191,19 @@
       if (btn) {
         btn.classList.remove('notify-on', 'notify-need', 'notify-blocked');
         if (!hasNotifApi) {
-          btn.textContent = isSoundEnabledPref() ? '🔊 TB' : '🔕 Tắt';
+          btn.textContent = isSoundEnabledPref() ? '🔊' : '🔕';
           btn.title = isSoundEnabledPref() ? 'Âm báo: Bật' : 'TB Âm thanh: Tắt';
         } else if (perm === 'denied') {
           btn.classList.add('notify-blocked');
-          btn.textContent = '🔕 Bị chặn';
+          btn.textContent = '🔕';
           btn.title = 'Thông báo bị chặn';
         } else if (perm === 'granted' && enabled) {
           btn.classList.add('notify-on');
-          btn.textContent = '🔔 Bật TB';
+          btn.textContent = '🔔';
           btn.title = 'Đang bật thông báo';
         } else {
           btn.classList.add('notify-need');
-          btn.textContent = '🔔 Bật TB';
+          btn.textContent = '🔔';
           btn.title = 'Bấm để bật thông báo';
         }
       }
