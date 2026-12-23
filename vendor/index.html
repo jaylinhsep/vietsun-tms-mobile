@@ -1446,14 +1446,19 @@
         const s = String(v ?? '').trim();
         return (s === '' || s === '.' || s === '--') ? '' : s;
       };
+      const isXuat = t.xuatNhapPo === 'X';
       let txt = clean(t._tmsNote);
       if (!txt) {
         const np = clean(t.notePo);
-        const gc = clean(t.ghiChuPo);
-        const parts = [];
-        if (np) parts.push(np);
-        if (gc && gc.toLowerCase() !== np.toLowerCase()) parts.push(gc);
-        txt = parts.join(' • ');
+        if (isXuat) {
+          const gc = clean(t.ghiChuPo);
+          const parts = [];
+          if (np) parts.push(np);
+          if (gc && gc.toLowerCase() !== np.toLowerCase()) parts.push(gc);
+          txt = parts.join(' • ');
+        } else {
+          txt = np;
+        }
       }
       if (!txt) return '';
       return `

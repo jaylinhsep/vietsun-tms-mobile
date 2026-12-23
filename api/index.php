@@ -2495,6 +2495,7 @@ try {
 
         foreach ($trips as &$tr) {
             $pid = (string)($tr['idPo'] ?? '');
+            $isXuat = (($tr['xuatNhapPo'] ?? '') === 'X');
             $np = $cleanNote($tr['notePo'] ?? '');
             $gc = $cleanNote($tr['ghiChuPo'] ?? '');
             if ($np === '' && isset($debitNotesMap[$pid]['notePo'])) {
@@ -2509,12 +2510,18 @@ try {
             $tr['notePo'] = $np;
             $tr['ghiChuPo'] = $gc;
 
-            $parts = [];
-            if ($np !== '') $parts[] = $np;
-            if ($gc !== '' && mb_strtolower($gc, 'UTF-8') !== mb_strtolower($np, 'UTF-8')) {
-                $parts[] = $gc;
+            // Hàng Nhập (N): chỉ lấy đúng cột Notes (notePo), không trộn với cột ghiChuPo.
+            // Hàng Xuất (X): lấy cột Ghi chú (ghiChuPo) hoặc notePo nếu có.
+            if ($isXuat) {
+                $parts = [];
+                if ($np !== '') $parts[] = $np;
+                if ($gc !== '' && mb_strtolower($gc, 'UTF-8') !== mb_strtolower($np, 'UTF-8')) {
+                    $parts[] = $gc;
+                }
+                $tr['_tmsNote'] = implode(' • ', $parts);
+            } else {
+                $tr['_tmsNote'] = $np;
             }
-            $tr['_tmsNote'] = implode(' • ', $parts);
         }
         unset($tr);
     };
