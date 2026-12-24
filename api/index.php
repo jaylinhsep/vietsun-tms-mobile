@@ -2349,6 +2349,7 @@ try {
         $ensureGpsSchema($pdo);
         $byPo = [];
         $byKhoAddr = [];
+        $byKhoList = [];
         $byKho = [];
         $byAddr = [];
         $khoAddrCounts = [];
@@ -2390,6 +2391,9 @@ try {
                         $kaKey = $kCode . '||' . $aCode;
                         if (!isset($byKhoAddr[$kaKey])) $byKhoAddr[$kaKey] = $lnk;
                     }
+                    if ($kCode !== '' && $aCode !== '' && !isset($placeholderCodes[$aCode])) {
+                        $byKhoList[$kCode][] = ['a' => $aCode, 'l' => $lnk];
+                    }
                     // Chỉ đưa vào byAddr khi địa chỉ đủ dài (>= 15 ký tự), không phải chuỗi placeholder, và không bị nhiều kho khác tên dùng chung
                     if ($aCode !== '' && strlen($aCode) >= 15 && !isset($placeholderCodes[$aCode]) && count($addrKhoCounts[$aCode] ?? []) <= 1 && !isset($byAddr[$aCode])) {
                         $byAddr[$aCode] = $lnk;
@@ -2401,7 +2405,7 @@ try {
                 }
             }
         } catch (Exception $e) {}
-        return ['byPo' => $byPo, 'byKhoAddr' => $byKhoAddr, 'byKho' => $byKho, 'byAddr' => $byAddr];
+        return ['byPo' => $byPo, 'byKhoAddr' => $byKhoAddr, 'byKhoList' => $byKhoList, 'byKho' => $byKho, 'byAddr' => $byAddr];
     };
 
     $attachGpsToTrips = function($pdo, &$trips) use ($loadGpsMaps) {
@@ -2412,10 +2416,20 @@ try {
             $kCode = to_clean_code($tr['khoNhanHangPo'] ?? '');
             $aCode = to_clean_code($tr['diaChiNhanPo'] ?? '');
             $kaKey = $kCode . '||' . $aCode;
-            $lnk = $maps['byKhoAddr'][$kaKey]
-                ?? ($maps['byKho'][$kCode]
-                ?? (($aCode !== '' && strlen($aCode) >= 15 ? ($maps['byAddr'][$aCode] ?? null) : null)
-                ?? ($maps['byPo'][$pid] ?? '')));
+            $lnk = $maps['byKhoAddr'][$kaKey] ?? null;
+            if ($lnk === null && $kCode !== '' && strlen($aCode) >= 10 && !empty($maps['byKhoList'][$kCode])) {
+                foreach ($maps['byKhoList'][$kCode] as $cand) {
+                    if (strlen($cand['a']) >= 10 && (strpos($cand['a'], $aCode) !== false || strpos($aCode, $cand['a']) !== false)) {
+                        $lnk = $cand['l'];
+                        break;
+                    }
+                }
+            }
+            if ($lnk === null) {
+                $lnk = $maps['byKho'][$kCode]
+                    ?? (($aCode !== '' && strlen($aCode) >= 15 ? ($maps['byAddr'][$aCode] ?? null) : null)
+                    ?? ($maps['byPo'][$pid] ?? ''));
+            }
             $tr['_gpsLink'] = $lnk;
         }
         unset($tr);
@@ -6598,117 +6612,6 @@ try {
         ], $hash);
         echo json_encode(['ok' => true, 'result' => $res]);
         exit;
-    }
-
-    // ========================================================================
-    // 3B. BẢNG ĐIỀU ĐỘ XE HÀNG NHẬP / XUẤT HẰNG NGÀY (/dieudo)
-    // ========================================================================
-    if ($route === 'dieudo/catalog' || $route === 'api/dieudo/catalog') {
-        $catFile = __DIR__ . '/dieudo_catalog.json';
-        $seedFile = __DIR__ . '/dieudo_fleet_seed.json';
-        $catalog = file_exists($catFile) ? json_decode(@file_get_contents($catFile), true) : ['places' => [], 'routes' => [], 'vendors' => []];
-        $fleetSeed = file_exists($seedFile) ? json_decode(@file_get_contents($seedFile), true) : ['vietsun' => [], 'vendors' => []];
-        echo json_encode(['ok' => true, 'catalog' => $catalog, 'fleetSeed' => $fleetSeed]);
-        exit;
-    }
-
-    if (strpos($route, 'dieudo') === 0 || strpos($route, 'api/dieudo') === 0) {
-        $pdo->exec("
-            CREATE TABLE IF NOT EXISTS `tms_dieudo_boards` (
-                `board_date` VARCHAR(16) PRIMARY KEY,
-                `rows_json` LONGTEXT NOT NULL,
-                `template_json` LONGTEXT NULL,
-                `updated_by` VARCHAR(100) NOT NULL DEFAULT '',
-                `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-        ");
-
-        $cleanDieudoRoute = preg_replace('#^api/#', '', $route);
-        $summarizePhp = function($d, $rowsJson, $uAt, $uBy) {
-            $rows = json_decode((string)$rowsJson, true) ?: [];
-            $nhap = 0; $xuat = 0; $quay = 0; $nghi = 0; $neo = 0; $active = 0;
-            foreach ($rows as $r) {
-                $slots = [$r['c1'] ?? '', $r['c2'] ?? '', $r['c3'] ?? '', $r['quay'] ?? ''];
-                $hasWork = false; $isOff = false;
-                foreach ($slots as $idx => $s) {
-                    $txt = is_array($s) ? ($s['text'] ?? '') : (string)$s;
-                    $val = mb_strtoupper(trim($txt), 'UTF-8');
-                    if ($val === '') continue;
-                    if (strpos($val, 'NGHỈ') !== false || strpos($val, 'NGHI') !== false) $isOff = true;
-                    if (strpos($val, 'NEO') !== false) $neo++;
-                    if ($idx === 3 && strpos($val, 'BÌNH DƯƠNG') === false && strpos($val, 'MIỀN TÂY') === false && strpos($val, 'HÀNG NHẬP QUAY') === false) $quay++;
-                    if (strpos($val, 'NHẬP') !== false && strpos($val, 'XUẤT') !== false) { $nhap++; $xuat++; $hasWork = true; }
-                    elseif (strpos($val, 'XUẤT') !== false || strpos($val, 'XUAT') !== false) { $xuat++; $hasWork = true; }
-                    elseif (strpos($val, 'NHẬP') !== false || strpos($val, 'NHAP') !== false) { $nhap++; $hasWork = true; }
-                    elseif (strpos($val, 'NGHỈ') === false && strpos($val, 'NGHI') === false) { $hasWork = true; }
-                }
-                if ($isOff) $nghi++;
-                if ($hasWork) $active++;
-            }
-            return [
-                'date' => $d,
-                'totalTrucks' => count($rows),
-                'activeTrucks' => $active,
-                'nhapCount' => $nhap,
-                'xuatCount' => $xuat,
-                'quayCount' => $quay,
-                'nghiCount' => $nghi,
-                'neoCount' => $neo,
-                'updatedAt' => $uAt,
-                'updatedBy' => $uBy
-            ];
-        };
-
-        if ($cleanDieudoRoute === 'dieudo/dates') {
-            $all = $pdo->query("SELECT board_date, rows_json, updated_at, updated_by FROM tms_dieudo_boards WHERE board_date != '_TEMPLATE' ORDER BY board_date DESC LIMIT 90")->fetchAll();
-            $dates = array_map(fn($r) => $summarizePhp($r['board_date'], $r['rows_json'], $r['updated_at'], $r['updated_by']), $all);
-            echo json_encode(['ok' => true, 'dates' => $dates]);
-            exit;
-        }
-
-        if ($cleanDieudoRoute === 'dieudo' && $_SERVER['REQUEST_METHOD'] === 'POST') {
-            $date = substr(trim((string)($jsonBody['date'] ?? date('Y-m-d'))), 0, 10);
-            $rows = is_array($jsonBody['rows'] ?? null) ? $jsonBody['rows'] : [];
-            $plans = is_array($jsonBody['plans'] ?? null) ? $jsonBody['plans'] : [];
-            $updatedBy = trim((string)($jsonBody['updatedBy'] ?? 'Điều độ'));
-            $rowsJson = json_encode($rows, JSON_UNESCAPED_UNICODE);
-            $plansJson = json_encode($plans, JSON_UNESCAPED_UNICODE);
-            $st = $pdo->prepare("INSERT INTO tms_dieudo_boards (board_date, rows_json, template_json, updated_by) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE rows_json = VALUES(rows_json), template_json = VALUES(template_json), updated_by = VALUES(updated_by), updated_at = CURRENT_TIMESTAMP");
-            $st->execute([$date, $rowsJson, $plansJson, $updatedBy]);
-
-            if (!empty($jsonBody['saveAsTemplate'])) {
-                $skel = array_map(fn($r) => [
-                    'id' => $r['id'] ?? '',
-                    'vendor' => $r['vendor'] ?? '',
-                    'unitNo' => $r['unitNo'] ?? '',
-                    'plate' => $r['plate'] ?? '',
-                    'label' => $r['label'] ?? '',
-                    'driver' => $r['driver'] ?? '',
-                    'phone' => $r['phone'] ?? ''
-                ], $rows);
-                $stTpl = $pdo->prepare("INSERT INTO tms_dieudo_boards (board_date, rows_json, updated_by) VALUES ('_TEMPLATE', ?, ?) ON DUPLICATE KEY UPDATE rows_json = VALUES(rows_json), updated_by = VALUES(updated_by), updated_at = CURRENT_TIMESTAMP");
-                $stTpl->execute([json_encode($skel, JSON_UNESCAPED_UNICODE), $updatedBy]);
-            }
-
-            $all = $pdo->query("SELECT board_date, rows_json, updated_at, updated_by FROM tms_dieudo_boards WHERE board_date != '_TEMPLATE' ORDER BY board_date DESC LIMIT 90")->fetchAll();
-            $dates = array_map(fn($r) => $summarizePhp($r['board_date'], $r['rows_json'], $r['updated_at'], $r['updated_by']), $all);
-            echo json_encode(['ok' => true, 'date' => $date, 'updatedAt' => date('c'), 'availableDates' => $dates]);
-            exit;
-        }
-
-        if ($cleanDieudoRoute === 'dieudo') {
-            $date = substr(trim((string)($_GET['date'] ?? date('Y-m-d'))), 0, 10);
-            $st = $pdo->prepare("SELECT * FROM tms_dieudo_boards WHERE board_date = ? LIMIT 1");
-            $st->execute([$date]);
-            $row = $st->fetch();
-            $board = $row ? ['date' => $date, 'updatedAt' => $row['updated_at'], 'updatedBy' => $row['updated_by'], 'rows' => json_decode($row['rows_json'], true) ?: [], 'plans' => json_decode((string)($row['template_json'] ?? '[]'), true) ?: []] : null;
-            $tplRow = $pdo->query("SELECT rows_json FROM tms_dieudo_boards WHERE board_date = '_TEMPLATE' LIMIT 1")->fetch();
-            $skeleton = $tplRow ? (json_decode($tplRow['rows_json'], true) ?: null) : null;
-            $all = $pdo->query("SELECT board_date, rows_json, updated_at, updated_by FROM tms_dieudo_boards WHERE board_date != '_TEMPLATE' ORDER BY board_date DESC LIMIT 90")->fetchAll();
-            $dates = array_map(fn($r) => $summarizePhp($r['board_date'], $r['rows_json'], $r['updated_at'], $r['updated_by']), $all);
-            echo json_encode(['ok' => true, 'date' => $date, 'exists' => (bool)$board, 'board' => $board, 'skeleton' => $skeleton, 'availableDates' => $dates]);
-            exit;
-        }
     }
 
     http_response_code(404);

@@ -4303,7 +4303,7 @@
     initPklPrintLogsLocal();
     setTimeout(() => { loadPklPrintLogsFromServer(); }, 550);
 
-    let gpsMapsCache = { byPo: {}, byKhoAddr: {}, byKho: {}, byAddr: {} };
+    let gpsMapsCache = { byPo: {}, byKhoAddr: {}, byKhoList: {}, byKho: {}, byAddr: {} };
     let gnkdMapCache = {};
 
     function isValidGnkdName(val) {
@@ -4350,6 +4350,7 @@
           gpsMapsCache = {
             byPo: data.byPo || {},
             byKhoAddr: data.byKhoAddr || {},
+            byKhoList: data.byKhoList || {},
             byKho: data.byKho || {},
             byAddr: data.byAddr || {}
           };
@@ -4383,6 +4384,10 @@
       const kaKey = `${kCode}||${aCode}`;
       if ((kCode || aCode) && gpsMapsCache.byKhoAddr && gpsMapsCache.byKhoAddr[kaKey]) {
         return gpsMapsCache.byKhoAddr[kaKey];
+      }
+      if (kCode && aCode && aCode.length >= 10 && gpsMapsCache.byKhoList && Array.isArray(gpsMapsCache.byKhoList[kCode])) {
+        const hit = gpsMapsCache.byKhoList[kCode].find(c => c.a && c.a.length >= 10 && (c.a.includes(aCode) || aCode.includes(c.a)));
+        if (hit && hit.l) return hit.l;
       }
       if (kCode && !GPS_PLACEHOLDER_CODES.has(kCode) && gpsMapsCache.byKho[kCode]) {
         return gpsMapsCache.byKho[kCode];
@@ -5726,6 +5731,8 @@
         inpGpsEl.value = resolveGpsLinkForPo(po);
         updateGpsPreviewLink();
         applyGpsLockState();
+        // Tự động làm mới cache GPS từ server (/cuoc) để nhận ngay các định vị mới vừa gắn bên vietsun.site/cuoc mà không cần F5
+        loadWarehouseGpsFromServer();
       }
 
       const grpGnkdEl = document.getElementById("grp_nhanVienGnkdPo");
