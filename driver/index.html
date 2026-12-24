@@ -62,6 +62,20 @@
       font-weight: 800; font-size: 11.5px; padding: 2px 7px;
       border-radius: 6px; margin-top: 2px; letter-spacing: 0.4px;
     }
+    .header-icon-btn {
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      color: #fff;
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      font-size: 16px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .header-icon-btn:active { background: rgba(255, 255, 255, 0.28); }
 
     /* DATE BAR */
     .date-bar {
@@ -75,22 +89,21 @@
       margin: 0 auto;
     }
     .date-chips {
-      display: flex;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
       gap: 6px;
-      overflow-x: auto;
-      scrollbar-width: none;
     }
-    .date-chips::-webkit-scrollbar { display: none; }
     .date-chip {
-      padding: 6px 11px;
+      padding: 7px 4px;
       border-radius: 8px;
       font-weight: 700;
-      font-size: 12px;
+      font-size: 11.5px;
       border: 1px solid var(--border);
       background: #f8fafc;
       color: #334155;
       white-space: nowrap;
       cursor: pointer;
+      text-align: center;
     }
     .date-chip.active {
       background: #1e40af;
@@ -103,15 +116,91 @@
       justify-content: space-between;
       gap: 8px;
     }
+    .date-stepper {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      overflow: hidden;
+    }
+    .date-step-btn {
+      background: transparent;
+      border: none;
+      color: #334155;
+      font-size: 16px;
+      font-weight: 800;
+      padding: 6px 12px;
+      cursor: pointer;
+      line-height: 1;
+    }
+    .date-step-btn:active { background: #e2e8f0; }
     .date-input {
       flex: 1;
-      padding: 6px 10px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      font-weight: 700;
+      min-width: 0;
+      padding: 6px 4px;
+      border: none;
+      font-weight: 800;
       font-size: 13px;
       color: #0f172a;
+      background: transparent;
+      text-align: center;
+      outline: none;
+    }
+    .cont-seal-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .cont-seal-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
       background: #f8fafc;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+    .cont-seal-label {
+      font-size: 11px;
+      font-weight: 800;
+      color: #64748b;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .cont-seal-val {
+      font-size: 17px;
+      font-weight: 900;
+      color: #0f172a;
+      letter-spacing: 0.5px;
+      font-family: 'Inter', monospace;
+    }
+    .btn-copy-mini {
+      background: #fff;
+      border: 1px solid #cbd5e1;
+      color: #475569;
+      border-radius: 7px;
+      padding: 4px 8px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .btn-copy-mini:active { background: #e2e8f0; }
+    .btn-call-inline {
+      background: #eff6ff;
+      color: #1d4ed8;
+      border: 1px solid #93c5fd;
+      padding: 4px 10px;
+      border-radius: 7px;
+      font-weight: 800;
+      font-size: 11.5px;
+      text-decoration: none;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
 
     /* CONTENT */
@@ -531,10 +620,9 @@
         <div class="driver-plate" id="displayDriverPlate">--</div>
       </div>
     </div>
-    <div style="display:flex;gap:6px;align-items:center;">
-      <button id="btnDriverNotifSetup" class="driver-notif-btn notif-off" onclick="openDriverNotifModal()" title="Cài đặt thông báo">🔔 Bật TB</button>
-      <button onclick="openChangePassModal()" style="background:rgba(255,255,255,0.2);border:none;color:#fff;padding:6px 10px;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;">🔑 Đổi MK</button>
-      <button onclick="handleLogout()" style="background:rgba(255,255,255,0.15);border:none;color:#fff;padding:6px 10px;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;">Thoát</button>
+    <div style="display:flex;gap:7px;align-items:center;">
+      <button id="btnDriverNotifSetup" class="driver-notif-btn notif-off" onclick="openDriverNotifModal()" title="Cài đặt thông báo">🔔</button>
+      <button type="button" class="header-icon-btn" onclick="openDriverSettingsModal()" title="Cài đặt & Tài khoản">⚙️</button>
     </div>
   </header>
 
@@ -544,12 +632,15 @@
       <button class="date-chip active" id="chipToday" onclick="setDateMode('TODAY')">📅 Hôm nay</button>
       <button class="date-chip" id="chipYesterday" onclick="setDateMode('YESTERDAY')">⏪ Hôm qua</button>
       <button class="date-chip" id="chipTomorrow" onclick="setDateMode('TOMORROW')">⏩ Ngày mai</button>
-      <button class="date-chip" id="chipPeriod" onclick="setDateMode('PERIOD')">📊 Theo kỳ (26➜25)</button>
+      <button class="date-chip" id="chipPeriod" onclick="setDateMode('PERIOD')">📊 Kỳ</button>
     </div>
     <div class="date-picker-row" id="singleDatePickerRow">
-      <span style="font-size:12px;font-weight:700;color:#475569;">Ngày chạy:</span>
-      <input type="date" id="driverDateInput" class="date-input" onchange="onCustomDateChange(this.value)" />
-      <button onclick="loadDriverData(true)" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;padding:6px 10px;border-radius:8px;font-weight:700;font-size:12px;cursor:pointer;">🔄 Tải lại</button>
+      <div class="date-stepper">
+        <button type="button" class="date-step-btn" onclick="stepDriverDate(-1)" title="Ngày trước">‹</button>
+        <input type="date" id="driverDateInput" class="date-input" onchange="onCustomDateChange(this.value)" />
+        <button type="button" class="date-step-btn" onclick="stepDriverDate(1)" title="Ngày sau">›</button>
+      </div>
+      <button onclick="loadDriverData(true)" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;padding:7px 12px;border-radius:9px;font-weight:800;font-size:12.5px;cursor:pointer;white-space:nowrap;">🔄 Tải lại</button>
     </div>
     <button type="button" id="inlineDriverNewTripBtn" class="inline-new-trip-pill" onclick="jumpToFreshDriverTrip()">
       <span id="inlineDriverNewTripText">🆕 +1 chuyến mới điều động</span>
@@ -826,6 +917,21 @@
       <div class="btn-row" style="margin-top:18px;">
         <button class="btn" style="background:#e2e8f0;color:#334155;" onclick="closeModal('changePassModal')">Đóng</button>
         <button class="btn btn-update" onclick="submitChangeDriverPass()">LƯU MẬT KHẨU MỚI</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CÀI ĐẶT & TÀI KHOẢN TÀI XẾ -->
+  <div class="modal-overlay" id="driverSettingsModal" onclick="if(event.target===this) closeModal('driverSettingsModal')">
+    <div class="modal-sheet">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <h3 style="margin:0;font-size:17px;font-weight:800;color:#1e3a8a;">⚙️ Cài đặt & Tài khoản</h3>
+        <button type="button" onclick="closeModal('driverSettingsModal')" style="background:#f1f5f9;border:none;border-radius:8px;width:30px;height:30px;font-weight:800;cursor:pointer;">✕</button>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:9px;">
+        <button type="button" onclick="closeModal('driverSettingsModal'); openDriverNotifModal();" class="btn" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;padding:12px;font-size:14px;">🔔 Cài đặt thông báo & chuông</button>
+        <button type="button" onclick="closeModal('driverSettingsModal'); openChangePassModal();" class="btn" style="background:#f8fafc;color:#0f172a;border:1px solid #cbd5e1;padding:12px;font-size:14px;">🔑 Đổi mật khẩu đăng nhập</button>
+        <button type="button" onclick="closeModal('driverSettingsModal'); handleLogout();" class="btn" style="background:#fee2e2;color:#b91c1c;border:1px solid #fecaca;padding:12px;font-size:14px;">🚪 Đăng xuất tài khoản</button>
       </div>
     </div>
   </div>
@@ -1188,6 +1294,29 @@
         }
         loadDriverData(false);
       }
+    }
+
+    function openDriverSettingsModal() {
+      const m = document.getElementById('driverSettingsModal');
+      if (m) m.classList.add('open');
+    }
+
+    function stepDriverDate(deltaDays) {
+      const cur = document.getElementById('driverDateInput').value || selectedDateISO || getLocalTodayISO(0);
+      const parts = cur.split('-').map(Number);
+      if (parts.length !== 3) return;
+      const d = new Date(parts[0], parts[1] - 1, parts[2]);
+      d.setDate(d.getDate() + deltaDays);
+      const nextIso = formatISODate(d);
+      onCustomDateChange(nextIso);
+      document.getElementById('driverDateInput').value = nextIso;
+    }
+
+    async function copyDriverField(val, label) {
+      const clean = String(val || '').trim();
+      if (!clean || clean === '--') return;
+      await copyTextToClipboard(clean);
+      showDriverToast(`📋 Đã copy ${label}: ${clean}`);
     }
 
     function onCustomDateChange(val) {
@@ -1608,35 +1737,44 @@
               <div style="font-size:10.5px;font-weight:800;color:#9a3412;text-transform:uppercase;letter-spacing:0.3px;">
                 🏭 KHO ĐÓNG HÀNG ${(t.tenKhachPo || '').trim() && (t.tenKhachPo || '').trim() !== warehouseTitle ? `• ${(t.tenKhachPo || '').trim()}` : ''}
               </div>
-              <div style="font-size:15.5px;font-weight:900;color:#c2410c;margin-top:2px;line-height:1.25;">📍 ${warehouseTitle}</div>
+              <div style="font-size:16px;font-weight:900;color:#c2410c;margin-top:2px;line-height:1.25;">📍 ${warehouseTitle}</div>
               ${addrText ? `<div style="font-size:12.5px;color:#7c2d12;font-weight:600;margin-top:3px;">${addrText}</div>` : ''}
             </div>
             ` : `
             <div style="background:#eff6ff;border:1.5px solid #93c5fd;border-radius:10px;padding:9px 11px;margin:6px 0;">
-              <div style="font-size:10.5px;font-weight:800;color:#1e40af;text-transform:uppercase;letter-spacing:0.3px;">🏭 KHO GIAO / TRẢ HÀNG</div>
-              <div style="font-size:15.5px;font-weight:900;color:#1d4ed8;margin-top:2px;line-height:1.25;">📍 ${warehouseTitle}</div>
+              <div style="font-size:10.5px;font-weight:800;color:#1e40af;text-transform:uppercase;letter-spacing:0.3px;">📍 ĐIỂM GIAO / TRẢ HÀNG</div>
+              <div style="font-size:16px;font-weight:900;color:#1d4ed8;margin-top:2px;line-height:1.25;">${warehouseTitle}</div>
               ${addrText ? `<div style="font-size:12.5px;color:#1e3a8a;font-weight:600;margin-top:3px;">${addrText}</div>` : ''}
             </div>
             `}
 
-            <!-- KHUNG SỐ CONT & SỐ SEAL NỔI BẬT TO RÕ CHO TÀI XẾ -->
-            <div style="margin-top:8px;padding:9px 12px;background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:10px;">
-              <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;padding-bottom:6px;${isXuat ? 'border-bottom:1px dashed #cbd5e1;' : ''}">
-                <div>
-                  <span style="font-size:11px;color:#64748b;font-weight:700;text-transform:uppercase;">📦 Số Cont:</span>
-                  <div style="font-size:17.5px;font-weight:900;color:#1e40af;letter-spacing:0.5px;font-family:'Inter',monospace;line-height:1.2;margin-top:2px;">
-                    ${t.soContPo || '<span style="font-size:13px;color:#94a3b8;font-weight:600;">(Chưa có)</span>'}
-                  </div>
+            ${t.lienHeNhanPo ? `
+            <div class="info-row" style="margin-top:7px;align-items:center;justify-content:space-between;">
+              <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+                <span class="info-icon">📞</span>
+                <span style="font-size:12.5px;color:#334155;"><b>Liên hệ kho:</b> ${t.lienHeNhanPo}</span>
+              </div>
+              ${phoneClean ? `<a href="tel:${phoneClean}" class="btn-call-inline">Gọi ngay</a>` : ''}
+            </div>` : ''}
+
+            <!-- KHUNG SỐ CONT & SỐ SEAL TÁCH 2 DÒNG LỚN + COPY NHANH -->
+            <div class="cont-seal-stack">
+              <div class="cont-seal-row">
+                <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                  <span class="cont-seal-label">📦 Số Cont:</span>
+                  <span class="cont-seal-val" style="color:#1e40af;">${t.soContPo || '<span style="font-size:13px;color:#94a3b8;font-weight:600;">(Chưa có)</span>'}</span>
                 </div>
-                <div style="text-align:right;">
-                  <span style="font-size:11px;color:#64748b;font-weight:700;text-transform:uppercase;">🔒 Số Seal:</span>
-                  <div style="font-size:16px;font-weight:900;color:#0f172a;letter-spacing:0.4px;font-family:'Inter',monospace;line-height:1.2;margin-top:2px;">
-                    ${t.soSealPo || '<span style="font-size:13px;color:#94a3b8;font-weight:600;">(Chưa có)</span>'}
-                  </div>
+                ${t.soContPo ? `<button type="button" class="btn-copy-mini" onclick="event.stopPropagation(); copyDriverField('${String(t.soContPo).replace(/'/g, "\\'")}', 'Số Cont')" title="Copy số Cont">📋</button>` : ''}
+              </div>
+              <div class="cont-seal-row">
+                <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                  <span class="cont-seal-label">🔒 Số Seal:</span>
+                  <span class="cont-seal-val">${t.soSealPo || '<span style="font-size:13px;color:#94a3b8;font-weight:600;">(Chưa có)</span>'}</span>
                 </div>
+                ${t.soSealPo && t.soSealPo !== '--' ? `<button type="button" class="btn-copy-mini" onclick="event.stopPropagation(); copyDriverField('${String(t.soSealPo).replace(/'/g, "\\'")}', 'Số Seal')" title="Copy số Seal">📋</button>` : ''}
               </div>
               ${isXuat ? `
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:12px;color:#475569;font-weight:700;flex-wrap:wrap;gap:4px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 6px;background:#fff7ed;border:1px dashed #fdba74;border-radius:8px;font-size:12px;color:#7c2d12;font-weight:700;flex-wrap:wrap;gap:4px;">
                   <div>Lấy rỗng: <b style="color:#0f172a;">${t.noiLayContPo || '--'}</b></div>
                   <div>Hạ cảng: <b style="color:#c2410c;">${t.cangDiPo || '--'} → ${t.tinhXuatHangPo || t.cangDenPo || '--'}</b></div>
                 </div>
@@ -1645,17 +1783,10 @@
 
             ${getTripTmsNoteHtml(t)}
 
-            ${t.lienHeNhanPo ? `
-            <div class="info-row" style="margin-top:8px;">
-              <span class="info-icon">📞</span>
-              <div><b>Liên hệ kho:</b> ${t.lienHeNhanPo}</div>
-            </div>` : ''}
-
-            <div class="btn-row" style="flex-wrap:wrap;">
-              ${phoneClean ? `<a href="tel:${phoneClean}" class="btn btn-call" style="flex:1 1 auto;">📞 Gọi kho</a>` : ''}
-              <a href="${mapsNavUrl}" target="_blank" rel="noopener" class="btn" style="background:${hasExactGps ? '#0d9488' : '#0284c7'};color:#fff;flex:1 1 auto;text-decoration:none;" title="${hasExactGps ? 'Mở định vị Google Maps chính xác' : 'Mở Google Maps tìm địa chỉ kho'}">🧭 ${hasExactGps ? 'Định vị' : 'Chỉ đường'}</a>
-              <button class="btn" style="background:#0068ff;color:#fff;flex:1 1 auto;" onclick="shareDriverTripZalo('${t.idPo}')">💬 Share Zalo</button>
-              <button class="btn" style="background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd;flex:1 1 auto;" onclick="copyDriverTripText('${t.idPo}')">📋 Copy TT</button>
+            <div class="btn-row" style="margin-top:9px;gap:6px;">
+              <a href="${mapsNavUrl}" target="_blank" rel="noopener" class="btn" style="background:${hasExactGps ? '#0d9488' : '#1d4ed8'};color:#fff;flex:1 1 30%;text-decoration:none;padding:9px 6px;" title="${hasExactGps ? 'Mở định vị Google Maps chính xác' : 'Mở Google Maps tìm địa chỉ kho'}">🧭 ${hasExactGps ? 'Định vị' : 'Chỉ đường'}</a>
+              <button class="btn" style="background:#fff;color:#0068ff;border:1px solid #93c5fd;flex:1 1 30%;padding:9px 6px;" onclick="shareDriverTripZalo('${t.idPo}')">💬 Share Zalo</button>
+              <button class="btn" style="background:#f8fafc;color:#334155;border:1px solid #cbd5e1;flex:1 1 28%;padding:9px 6px;" onclick="copyDriverTripText('${t.idPo}')">📋 Copy TT</button>
             </div>
             <div class="btn-row" style="margin-top:6px;">
               ${isLocked ? `
@@ -1663,8 +1794,8 @@
                   🔒 Đã kết thúc ngày - Khóa chỉnh sửa
                 </div>
               ` : `
-                ${isXuat ? `<button class="btn btn-update" onclick="openUpdateModal('${t.idPo}', '${t.codePo || ''}', '${(t.soContPo || '').replace(/'/g, "\\'")}', '${(t.soSealPo || '').replace(/'/g, "\\'")}', '${(t.tinhXuatHangPo || t.cangDenPo || '').replace(/'/g, "\\'")}', '${(t.noiLayContPo || '').replace(/'/g, "\\'")}', '${is40 ? '40' : '20'}')">✏️ Nhập Cont/Seal</button>` : ''}
-                <button class="btn btn-expense" onclick="openExpenseModal('${t.idPo}')">💰 Báo chi phí</button>
+                ${isXuat ? `<button class="btn btn-update" style="padding:10px;" onclick="openUpdateModal('${t.idPo}', '${t.codePo || ''}', '${(t.soContPo || '').replace(/'/g, "\\'")}', '${(t.soSealPo || '').replace(/'/g, "\\'")}', '${(t.tinhXuatHangPo || t.cangDenPo || '').replace(/'/g, "\\'")}', '${(t.noiLayContPo || '').replace(/'/g, "\\'")}', '${is40 ? '40' : '20'}')">✏️ Nhập Cont/Seal</button>` : ''}
+                <button class="btn" style="background:#f59e0b;color:#fff;padding:10px;font-weight:800;" onclick="openExpenseModal('${t.idPo}')">💰 ${isXuat ? 'Báo chi phí' : 'Báo chi phí chuyến đi'}</button>
               `}
             </div>
           </div>
