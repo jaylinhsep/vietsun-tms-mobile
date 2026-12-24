@@ -557,7 +557,7 @@
     </button>
   </div>
 
-  <div id="driverPushInviteBanner" class="push-invite-banner">
+  <div id="driverPushInviteBanner" class="push-invite-banner" style="display:none !important;">
     <div style="flex:1;line-height:1.35;">
       <b id="driverPushBannerTitle">🔔 Bật thông báo nhận chuyến mới!</b>
       <div id="driverPushBannerSub" style="font-size:11.5px;margin-top:2px;color:#92400e;">Nhận tin nhắn & chuông báo ngay khi được điều động chuyến mới.</div>
@@ -2150,18 +2150,8 @@
       }
 
       if (banner) {
-        if (!token || isActive || dismissed || perm === 'denied') {
-          banner.classList.remove('show');
-        } else {
-          if (iosNeedHs && bannerTitle && bannerSub) {
-            bannerTitle.textContent = '📱 Cài app VS Tài Xế để nhận thông báo!';
-            bannerSub.textContent = 'Trên iPhone: bấm Chia sẻ (⬆️) → Thêm vào Màn hình chính rồi bật 🔔 TB.';
-          } else if (bannerTitle && bannerSub) {
-            bannerTitle.textContent = '🔔 Bật thông báo nhận chuyến mới!';
-            bannerSub.textContent = 'Nhận tin nhắn & chuông báo ngay khi được điều động chuyến mới.';
-          }
-          banner.classList.add('show');
-        }
+        banner.classList.remove('show');
+        banner.style.display = 'none';
       }
     }
 

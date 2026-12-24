@@ -972,7 +972,7 @@
   </header>
 
   <main class="mobile-wrap">
-    <div id="vendorPushInviteBanner" class="push-invite-banner">
+    <div id="vendorPushInviteBanner" class="push-invite-banner" style="display:none !important;">
       <div style="flex:1;line-height:1.35;">
         <b id="vendorPushBannerTitle">🔔 Bật thông báo nhận lệnh điều xe!</b>
         <div id="vendorPushBannerSub" style="font-size:11.5px;margin-top:2px;color:#92400e;">Nhận tin nhắn & chuông báo ngay khi Điều vận giao kế hoạch mới.</div>
@@ -3948,18 +3948,8 @@
       }
 
       if (banner) {
-        if (!token || isActive || dismissed || perm === 'denied') {
-          banner.classList.remove('show');
-        } else {
-          if (iosNeedHs && bannerTitle && bannerSub) {
-            bannerTitle.textContent = '📱 Cài app VS Vendor để nhận thông báo!';
-            bannerSub.textContent = 'Trên iPhone: bấm Chia sẻ (⬆️) → Thêm vào Màn hình chính rồi bật 🔔 TB.';
-          } else if (bannerTitle && bannerSub) {
-            bannerTitle.textContent = '🔔 Bật thông báo nhận lệnh điều xe!';
-            bannerSub.textContent = 'Nhận tin nhắn & chuông báo ngay khi Điều vận giao kế hoạch mới.';
-          }
-          banner.classList.add('show');
-        }
+        banner.classList.remove('show');
+        banner.style.display = 'none';
       }
     }
 
