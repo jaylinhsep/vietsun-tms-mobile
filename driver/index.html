@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#1e40af" />
+  <meta name="theme-color" content="#3b82f6" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="VS Tài Xế" />
@@ -16,8 +16,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     :root {
-      --primary: #2563eb;
-      --primary-dark: #1e40af;
+      --primary: #3b82f6;
+      --primary-dark: #2563eb;
       --success: #16a34a;
       --warning: #d97706;
       --danger: #dc2626;
@@ -26,7 +26,7 @@
       --text: #0f172a;
       --text-muted: #64748b;
       --border: #e2e8f0;
-      --radius: 14px;
+      --radius: 12px;
       --safe-bottom: env(safe-area-inset-bottom, 12px);
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -43,10 +43,10 @@
     /* HEADER */
     .driver-header {
       position: sticky; top: 0; z-index: 60;
-      background: linear-gradient(135deg, #0f172a 0%, #1e40af 100%);
+      background: linear-gradient(135deg, #2563eb 0%, #38bdf8 100%);
       color: #fff;
-      padding: 10px 14px;
-      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.2);
+      padding: 10px 12px;
+      box-shadow: 0 3px 12px rgba(37, 99, 235, 0.18);
       display: flex; align-items: center; justify-content: space-between;
     }
     .header-user { display: flex; align-items: center; gap: 10px; }
@@ -106,9 +106,9 @@
       text-align: center;
     }
     .date-chip.active {
-      background: #1e40af;
+      background: #3b82f6;
       color: #fff;
-      border-color: #1e40af;
+      border-color: #3b82f6;
     }
     .date-picker-row {
       display: flex;
@@ -204,14 +204,14 @@
     }
 
     /* CONTENT */
-    .container { padding: 12px; max-width: 680px; margin: 0 auto; }
+    .container { padding: 8px 6px; max-width: 680px; margin: 0 auto; }
     .trip-card {
       background: var(--card); border-radius: var(--radius);
-      border: 1px solid var(--border); padding: 13px;
-      margin-bottom: 12px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+      border: 1px solid var(--border); padding: 11px;
+      margin-bottom: 10px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
     }
-    .trip-card.xuat-card { border-left: 5px solid #f97316; background: #fffaf5; }
-    .trip-card.nhap-card { border-left: 5px solid #2563eb; background: #ffffff; }
+    .trip-card.xuat-card { border-left: 5px solid #fb923c; background: #fffaf5; }
+    .trip-card.nhap-card { border-left: 5px solid #60a5fa; background: #ffffff; }
 
     .badge {
       display: inline-block; padding: 3px 8px; border-radius: 6px;
@@ -1741,10 +1741,10 @@
               ${addrText ? `<div style="font-size:12.5px;color:#7c2d12;font-weight:600;margin-top:3px;">${addrText}</div>` : ''}
             </div>
             ` : `
-            <div style="background:#eff6ff;border:1.5px solid #93c5fd;border-radius:10px;padding:9px 11px;margin:6px 0;">
-              <div style="font-size:10.5px;font-weight:800;color:#1e40af;text-transform:uppercase;letter-spacing:0.3px;">📍 ĐIỂM GIAO / TRẢ HÀNG</div>
+            <div style="background:#f0f7ff;border:1px solid #bfdbfe;border-radius:10px;padding:9px 11px;margin:6px 0;">
+              <div style="font-size:10.5px;font-weight:800;color:#2563eb;text-transform:uppercase;letter-spacing:0.3px;">📍 ĐIỂM GIAO / TRẢ HÀNG</div>
               <div style="font-size:16px;font-weight:900;color:#1d4ed8;margin-top:2px;line-height:1.25;">${warehouseTitle}</div>
-              ${addrText ? `<div style="font-size:12.5px;color:#1e3a8a;font-weight:600;margin-top:3px;">${addrText}</div>` : ''}
+              ${addrText ? `<div style="font-size:12.5px;color:#334155;font-weight:600;margin-top:3px;">${addrText}</div>` : ''}
             </div>
             `}
 
@@ -1762,7 +1762,7 @@
               <div class="cont-seal-row">
                 <div style="display:flex;align-items:center;gap:8px;min-width:0;">
                   <span class="cont-seal-label">📦 Số Cont:</span>
-                  <span class="cont-seal-val" style="color:#1e40af;">${t.soContPo || '<span style="font-size:13px;color:#94a3b8;font-weight:600;">(Chưa có)</span>'}</span>
+                  <span class="cont-seal-val" style="color:#2563eb;">${t.soContPo || '<span style="font-size:13px;color:#94a3b8;font-weight:600;">(Chưa có)</span>'}</span>
                 </div>
                 ${t.soContPo ? `<button type="button" class="btn-copy-mini" onclick="event.stopPropagation(); copyDriverField('${String(t.soContPo).replace(/'/g, "\\'")}', 'Số Cont')" title="Copy số Cont">📋</button>` : ''}
               </div>
@@ -1784,7 +1784,7 @@
             ${getTripTmsNoteHtml(t)}
 
             <div class="btn-row" style="margin-top:9px;gap:6px;">
-              <a href="${mapsNavUrl}" target="_blank" rel="noopener" class="btn" style="background:${hasExactGps ? '#0d9488' : '#1d4ed8'};color:#fff;flex:1 1 30%;text-decoration:none;padding:9px 6px;" title="${hasExactGps ? 'Mở định vị Google Maps chính xác' : 'Mở Google Maps tìm địa chỉ kho'}">🧭 ${hasExactGps ? 'Định vị' : 'Chỉ đường'}</a>
+              <a href="${mapsNavUrl}" target="_blank" rel="noopener" class="btn" style="background:${hasExactGps ? '#0d9488' : '#3b82f6'};color:#fff;flex:1 1 30%;text-decoration:none;padding:9px 6px;" title="${hasExactGps ? 'Mở định vị Google Maps chính xác' : 'Mở Google Maps tìm địa chỉ kho'}">🧭 ${hasExactGps ? 'Định vị' : 'Chỉ đường'}</a>
               <button class="btn" style="background:#fff;color:#0068ff;border:1px solid #93c5fd;flex:1 1 30%;padding:9px 6px;" onclick="shareDriverTripZalo('${t.idPo}')">💬 Share Zalo</button>
               <button class="btn" style="background:#f8fafc;color:#334155;border:1px solid #cbd5e1;flex:1 1 28%;padding:9px 6px;" onclick="copyDriverTripText('${t.idPo}')">📋 Copy TT</button>
             </div>
