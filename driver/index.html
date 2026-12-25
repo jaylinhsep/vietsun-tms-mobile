@@ -1367,7 +1367,7 @@
         localStorage.setItem('vs_driver_info', JSON.stringify(data.driver));
         document.getElementById('driverLoginView').style.display = 'none';
         renderDriverHeader(data.driver);
-        loadDriverData(true);
+        loadDriverData(false);
         updateDriverNotifUi();
         setTimeout(() => syncDriverPushSubscription(false), 600);
       } catch (err) {

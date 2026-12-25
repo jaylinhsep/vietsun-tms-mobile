@@ -6190,6 +6190,18 @@ try {
                 'gplx'   => $drvRow['gplx'] ?? ''
             ]
         ]);
+        if (!empty($GLOBALS['_vs_shipments_bg_refresh'])) {
+            $bgArgs = $GLOBALS['_vs_shipments_bg_refresh'];
+            unset($GLOBALS['_vs_shipments_bg_refresh']);
+            @ignore_user_abort(true);
+            if (function_exists('fastcgi_finish_request')) {
+                fastcgi_finish_request();
+            } else {
+                @ob_end_flush();
+                @flush();
+            }
+            fetch_vietsun_shipments($bgArgs[0], true, $bgArgs[1], $bgArgs[2], $bgArgs[3]);
+        }
         exit;
     }
 
