@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vs-admin-pwa-v9';
+const CACHE_NAME = 'vs-admin-pwa-v10';
 const ASSETS = [
   './',
   './index.html',
