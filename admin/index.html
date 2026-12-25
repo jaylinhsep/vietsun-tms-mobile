@@ -517,8 +517,7 @@
     /* Primary gold CTA buttons: nền vàng ấm + chữ xanh đen */
     html.dark-theme .nav-links .btn-install,
     html.dark-theme .btn-primary,
-    html.dark-theme .btn-success,
-    html.dark-theme #btnApproveAll,
+    html.dark-theme .btn-success:not(#btnApproveAll),
     html.dark-theme .inline-new-badge {
       background: #f5c451 !important;
       color: #0b1120 !important;
@@ -526,11 +525,34 @@
       box-shadow: 0 4px 16px rgba(245, 196, 81, 0.28) !important;
       font-weight: 800;
     }
+    /* Nút DUYỆT TẤT CẢ kiểu ghost xanh đen + chữ trắng, hover sáng viền/chữ vàng + nhích nhẹ lên */
+    html.dark-theme #btnApproveAll {
+      background: #131b2e !important;
+      color: #ffffff !important;
+      border: 1px solid rgba(255, 255, 255, 0.22) !important;
+      box-shadow: none !important;
+      font-weight: 800;
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease !important;
+    }
+    html.dark-theme #btnApproveAll:hover,
+    html.dark-theme #btnApproveAll:focus-visible,
+    html.dark-theme #btnApproveAll:active {
+      border-color: #f5c451 !important;
+      color: #f5c451 !important;
+      box-shadow: 0 6px 18px rgba(245, 196, 81, 0.16) !important;
+      transform: translateY(-2px);
+    }
+    /* 4 nút thẻ thống kê trên Dark Mode: nền xanh đen, viền trắng mảnh, hover sáng vàng + nhích nhẹ */
     html.dark-theme .stat-card {
       background: #131b2e !important;
-      border: 1px solid rgba(255, 255, 255, 0.12) !important;
-      border-left: 3px solid rgba(255, 255, 255, 0.22) !important;
+      border: 1px solid rgba(255, 255, 255, 0.18) !important;
       box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease !important;
+    }
+    html.dark-theme .stat-card:hover {
+      border-color: #f5c451 !important;
+      box-shadow: 0 8px 22px rgba(245, 196, 81, 0.16) !important;
+      transform: translateY(-3px) !important;
     }
     html.dark-theme .stat-card.active-tab-card {
       outline: none !important;
@@ -539,9 +561,15 @@
       background: #192238 !important;
       box-shadow: 0 4px 18px rgba(245, 196, 81, 0.2) !important;
     }
-    html.dark-theme .stat-title,
+    html.dark-theme .stat-title {
+      color: rgba(255, 255, 255, 0.92) !important;
+      transition: color 0.2s ease;
+    }
+    html.dark-theme .stat-card:hover .stat-title {
+      color: #f5c451 !important;
+    }
     html.dark-theme .stat-desc {
-      color: rgba(255, 255, 255, 0.68) !important;
+      color: rgba(255, 255, 255, 0.65) !important;
     }
     html.dark-theme .stat-num,
     html.dark-theme #statVendorCount,
@@ -1877,7 +1905,7 @@
       // Đăng ký Service Worker cho Admin PWA & tự động reload khi có bản mới (tránh iOS PWA bị kẹt cache cũ)
       if ('serviceWorker' in navigator) {
         const hadController = Boolean(navigator.serviceWorker.controller);
-        const swPath = window.location.pathname.includes('/admin') ? '/admin/sw.js?v=10' : 'sw.js?v=10';
+        const swPath = window.location.pathname.includes('/admin') ? '/admin/sw.js?v=11' : 'sw.js?v=11';
         navigator.serviceWorker.register(swPath).then((reg) => {
           swRegistration = reg;
           try { reg.update(); } catch (_) {}
