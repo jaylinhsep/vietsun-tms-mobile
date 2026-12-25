@@ -4363,7 +4363,7 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
           };
           if (currentEditingPo) {
             const inpGps = document.getElementById("inp_gpsLink");
-            if (inpGps && !dirtyFields.has("gpsLink") && !gpsManuallyEdited) {
+            if (inpGps && !dirtyFields.has("gpsLink") && !gpsManuallyEdited && !gpsClearedByWarehouseChange) {
               inpGps.value = resolveGpsLinkForPo(currentEditingPo);
               updateGpsPreviewLink();
               applyGpsLockState();
@@ -4376,6 +4376,7 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
 
     let gpsUnlockedForSession = false;
     let gpsManuallyEdited = false;
+    let gpsClearedByWarehouseChange = false;
 
     const GPS_PLACEHOLDER_CODES = new Set([
       "THONGBAOSAU", "CHUACAPNHAT", "TPHCM", "HOCHIMINH", "HCM",
@@ -4408,9 +4409,16 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
     function resolveGpsLinkForPo(po) {
       if (!po) return "";
       const pid = String(po.idPo || "");
+      const kCode = toCleanUpperCode(po.khoNhanHangPo || "");
       const whGps = resolveGpsLinkForWarehouseOnly(po.khoNhanHangPo || "", po.diaChiNhanPo || "");
       if (whGps) return whGps;
-      if (pid && gpsMapsCache.byPo[pid]) return gpsMapsCache.byPo[pid];
+      if (pid && gpsMapsCache.byPo[pid]) {
+        const entry = gpsMapsCache.byPo[pid];
+        if (typeof entry === "string") return entry;
+        if (entry && entry.l && (!entry.k || !kCode || entry.k === kCode)) {
+          return entry.l;
+        }
+      }
       return "";
     }
 
@@ -4501,6 +4509,10 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
         ? String(explicitGps || "").trim()
         : resolveGpsLinkForWarehouseOnly(newKho, newDia);
 
+      gpsClearedByWarehouseChange = true;
+      if (currentEditingPo && currentEditingPo.idPo) {
+        delete gpsMapsCache.byPo[String(currentEditingPo.idPo)];
+      }
       gpsUnlockedForSession = false;
       gpsManuallyEdited = false;
       lastSavedGpsSignature = "";
@@ -4576,7 +4588,7 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
         const aCode = toCleanUpperCode(diaChiNhanPo);
         const kaKey = `${kCode}||${aCode}`;
         if (gpsLink) {
-          if (pid) gpsMapsCache.byPo[pid] = gpsLink;
+          if (pid) gpsMapsCache.byPo[pid] = { l: gpsLink, k: kCode, a: aCode };
           if (kCode || aCode) gpsMapsCache.byKhoAddr[kaKey] = gpsLink;
         } else {
           if (pid) delete gpsMapsCache.byPo[pid];
@@ -5734,6 +5746,7 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
       if (inpGpsEl) {
         gpsUnlockedForSession = false;
         gpsManuallyEdited = false;
+        gpsClearedByWarehouseChange = false;
         lastSavedGpsSignature = "";
         inpGpsEl.value = resolveGpsLinkForPo(po);
         updateGpsPreviewLink();

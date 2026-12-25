@@ -2410,12 +2410,18 @@ try {
             'NONE' => true, 'NULL' => true
         ];
         try {
-            $stTrip = $pdo->query("SELECT id_po, gps_link FROM tms_trip_gps WHERE gps_link IS NOT NULL AND gps_link != ''");
+            $stTrip = $pdo->query("SELECT id_po, kho_name, dia_chi, gps_link FROM tms_trip_gps WHERE gps_link IS NOT NULL AND gps_link != ''");
             if ($stTrip) {
                 foreach ($stTrip->fetchAll() as $r) {
                     $pid = trim((string)($r['id_po'] ?? ''));
                     $lnk = trim((string)($r['gps_link'] ?? ''));
-                    if ($pid !== '' && $lnk !== '') $byPo[$pid] = $lnk;
+                    if ($pid !== '' && $lnk !== '') {
+                        $byPo[$pid] = [
+                            'l' => $lnk,
+                            'k' => to_clean_code($r['kho_name'] ?? ''),
+                            'a' => to_clean_code($r['dia_chi'] ?? '')
+                        ];
+                    }
                 }
             }
             $tbl = $pdo->query("SHOW TABLES LIKE 'tms_warehouses_2026'")->fetchColumn();
@@ -2475,9 +2481,20 @@ try {
                 }
             }
             if ($lnk === null) {
+                $poGpsEntry = $maps['byPo'][$pid] ?? null;
+                $poGpsLink = '';
+                if (is_array($poGpsEntry)) {
+                    // Chỉ dùng định vị gắn theo id_po nếu Tên kho hiện tại vẫn khớp (tránh đổi kho khác vẫn dính định vị kho cũ)
+                    $savedK = $poGpsEntry['k'] ?? '';
+                    if ($savedK === '' || $kCode === '' || $savedK === $kCode) {
+                        $poGpsLink = $poGpsEntry['l'] ?? '';
+                    }
+                } elseif (is_string($poGpsEntry)) {
+                    $poGpsLink = $poGpsEntry;
+                }
                 $lnk = $maps['byKho'][$kCode]
                     ?? (($aCode !== '' && strlen($aCode) >= 15 ? ($maps['byAddr'][$aCode] ?? null) : null)
-                    ?? ($maps['byPo'][$pid] ?? ''));
+                    ?? $poGpsLink);
             }
             $tr['_gpsLink'] = $lnk;
         }
