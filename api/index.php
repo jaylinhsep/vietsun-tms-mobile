@@ -873,8 +873,10 @@ function fetch_single_cycle($cycleDate, $forceRefresh = false) {
     global $REMOTE_BASE, $COOKIE_FILE, $pdo;
     $safeCycle = preg_replace('/[^0-9\-]/', '', $cycleDate);
     $cacheFile = sys_get_temp_dir() . '/vietsun_cycle_' . $safeCycle . '.json';
-    // TTL cache chu kỳ 60 giây để cập nhật chuyến xe nhanh chóng
-    if (!$forceRefresh && file_exists($cacheFile) && (time() - filemtime($cacheFile) < 60)) {
+    $curCycle = get_billing_cycle_param(date('Y-m-d'));
+    // Chu kỳ quá khứ ít thay đổi -> cache 30 phút (1800s); chu kỳ hiện tại/tới -> cache 60s
+    $ttl = ($safeCycle !== '' && $safeCycle < $curCycle) ? 1800 : 60;
+    if (!$forceRefresh && file_exists($cacheFile) && (time() - filemtime($cacheFile) < $ttl)) {
         $cached = json_decode(file_get_contents($cacheFile), true);
         if (is_array($cached) && count($cached) > 0) return $cached;
     }
@@ -1174,6 +1176,51 @@ function fetch_tms_ketoan_cv5_map($startDate, $endDate) {
     return $map;
 }
 
+function call_tms_post_multi($endpoint, $postFieldsList, $concurrency = 4) {
+    global $REMOTE_BASE, $COOKIE_FILE;
+    $results = [];
+    if (empty($postFieldsList)) return $results;
+
+    $chunks = array_chunk($postFieldsList, max(1, (int)$concurrency), true);
+    foreach ($chunks as $chunk) {
+        $mh = curl_multi_init();
+        $handles = [];
+        foreach ($chunk as $idx => $postFields) {
+            $ch = curl_init("$REMOTE_BASE/$endpoint");
+            curl_setopt_array($ch, [
+                CURLOPT_POST           => true,
+                CURLOPT_POSTFIELDS     => http_build_query($postFields),
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_FOLLOWLOCATION => true,
+                CURLOPT_COOKIEJAR      => $COOKIE_FILE,
+                CURLOPT_COOKIEFILE     => $COOKIE_FILE,
+                CURLOPT_SSL_VERIFYPEER => false,
+                CURLOPT_SSL_VERIFYHOST => false,
+                CURLOPT_TIMEOUT        => 25,
+                CURLOPT_USERAGENT      => 'Mozilla/5.0 (VietsunSyncHub/1.0)',
+                CURLOPT_HTTPHEADER     => ['Content-Type: application/x-www-form-urlencoded; charset=UTF-8']
+            ]);
+            curl_multi_add_handle($mh, $ch);
+            $handles[$idx] = $ch;
+        }
+        $running = null;
+        do {
+            $status = curl_multi_exec($mh, $running);
+            if ($running > 0) {
+                curl_multi_select($mh, 0.5);
+            }
+        } while ($running > 0 && $status == CURLM_OK);
+
+        foreach ($handles as $idx => $ch) {
+            $results[$idx] = curl_multi_getcontent($ch) ?: '';
+            curl_multi_remove_handle($mh, $ch);
+            curl_close($ch);
+        }
+        curl_multi_close($mh);
+    }
+    return $results;
+}
+
 function fetch_tms_debit_map($startDate, $endDate, $forceRefresh = false) {
     global $COOKIE_FILE;
     $safeKey = preg_replace('/[^0-9\-]/', '', $startDate . '_' . $endDate);
@@ -1192,12 +1239,11 @@ function fetch_tms_debit_map($startDate, $endDate, $forceRefresh = false) {
     $map = [];
 
     // Chia nhỏ khoảng thời gian thành các cửa sổ 7 ngày cho cả NHẬP (LIMIT 1700 dòng, ~1100 dòng/7 ngày)
-    // và XUẤT (LIMIT 1200 dòng, ~850 dòng/7 ngày). Đảm bảo tuyệt đối không bao giờ chạm ngưỡng LIMIT SQL trên TMS!
+    // và XUẤT (LIMIT 1200 dòng, ~850 dòng/7 ngày), sau đó gọi song song bằng curl_multi để giảm thời gian từ ~35s xuống ~4-5s!
     $nhapWindows = build_date_windows($startDate, $endDate, 7);
     $xuatWindows = build_date_windows($startDate, $endDate, 7);
 
-    // 1. Lấy đầy đủ Hàng Nhập (Đơn giá Debit, Đơn giá Vendor donGia1ThucTraChoxePo, Chi hộ bốc xếp, Vé cầu đường, Phí khác, Hình thức kết hợp)
-    // qua NHẬP - ALL (kieuXemTrucking = 7, idxem = 7) theo từng cửa sổ 7 ngày
+    // 1. Lấy đầy đủ Hàng Nhập qua NHẬP - ALL (kieuXemTrucking = 7, idxem = 7) song song
     call_tms_post('index-crud.php', [
         'TenDangNhap' => 'trucking14',
         'userString'  => $userString,
@@ -1207,9 +1253,9 @@ function fetch_tms_debit_map($startDate, $endDate, $forceRefresh = false) {
         'cot'         => 't9<<|1<<|1<<|20<<|kieuXemTrucking',
         'thongtin'    => '7'
     ]);
-    $loggedRetried = false;
+    $nhapPayloads = [];
     foreach ($nhapWindows as $win) {
-        $htmlNhap7 = call_tms_post('index-ajax.php', [
+        $nhapPayloads[] = [
             'userString' => $userString,
             'cv'         => 78,
             'idxem'      => 7,
@@ -1218,36 +1264,29 @@ function fetch_tms_debit_map($startDate, $endDate, $forceRefresh = false) {
             'startDate'  => $win[0],
             'endDate'    => $win[1],
             'widthmh'    => 1920
-        ]);
-        if (!$loggedRetried && strpos($htmlNhap7, 'donGiaDebitPo') === false && strpos($htmlNhap7, 'donGia1ThucTraChoxePo') === false) {
-            $loggedRetried = true;
-            vietsun_login();
-            call_tms_post('index-crud.php', [
-                'TenDangNhap' => 'trucking14',
-                'userString'  => $userString,
-                'cv'          => 3,
-                'loai'        => 1,
-                'iddt'        => 1,
-                'cot'         => 't9<<|1<<|1<<|20<<|kieuXemTrucking',
-                'thongtin'    => '7'
-            ]);
-            $htmlNhap7 = call_tms_post('index-ajax.php', [
-                'userString' => $userString,
-                'cv'         => 78,
-                'idxem'      => 7,
-                'kieuxem'    => 0,
-                'loaiload'   => 4,
-                'startDate'  => $win[0],
-                'endDate'    => $win[1],
-                'widthmh'    => 1920
-            ]);
-        }
-        parse_tms_ajax_debit_html($htmlNhap7, $map);
-        $htmlNhap7 = null;
+        ];
     }
+    $nhapHtmlList = call_tms_post_multi('index-ajax.php', $nhapPayloads, 4);
+    $firstHtml = $nhapHtmlList[0] ?? '';
+    if ($firstHtml !== '' && strpos($firstHtml, 'donGiaDebitPo') === false && strpos($firstHtml, 'donGia1ThucTraChoxePo') === false) {
+        vietsun_login();
+        call_tms_post('index-crud.php', [
+            'TenDangNhap' => 'trucking14',
+            'userString'  => $userString,
+            'cv'          => 3,
+            'loai'        => 1,
+            'iddt'        => 1,
+            'cot'         => 't9<<|1<<|1<<|20<<|kieuXemTrucking',
+            'thongtin'    => '7'
+        ]);
+        $nhapHtmlList = call_tms_post_multi('index-ajax.php', $nhapPayloads, 4);
+    }
+    foreach ($nhapHtmlList as $htmlNhap7) {
+        parse_tms_ajax_debit_html($htmlNhap7, $map);
+    }
+    unset($nhapHtmlList);
 
-    // 2. Lấy cước Debit, Đơn giá Vendor donGia1ThucTraChoxePo, Chi hộ bốc xếp & Tỷ lệ kết hợp của Hàng Xuất (XUẤT - CHI PHÍ: kieuXemTrucking = 3, idxem = 2)
-    // theo từng cửa sổ 7 ngày để không bao giờ vượt trần LIMIT 1200 dòng của TMS
+    // 2. Lấy cước Debit, Đơn giá Vendor donGia1ThucTraChoxePo, Chi hộ bốc xếp & Tỷ lệ kết hợp của Hàng Xuất (kieuXemTrucking = 3, idxem = 2) song song
     call_tms_post('index-crud.php', [
         'TenDangNhap' => 'trucking14',
         'userString'  => $userString,
@@ -1257,8 +1296,9 @@ function fetch_tms_debit_map($startDate, $endDate, $forceRefresh = false) {
         'cot'         => 't9<<|1<<|1<<|20<<|kieuXemTrucking',
         'thongtin'    => '3'
     ]);
+    $xuatPayloads = [];
     foreach ($xuatWindows as $win) {
-        $htmlXuat = call_tms_post('index-ajax.php', [
+        $xuatPayloads[] = [
             'userString' => $userString,
             'cv'         => 78,
             'idxem'      => 2,
@@ -1267,10 +1307,13 @@ function fetch_tms_debit_map($startDate, $endDate, $forceRefresh = false) {
             'startDate'  => $win[0],
             'endDate'    => $win[1],
             'widthmh'    => 1920
-        ]);
-        parse_tms_ajax_debit_html($htmlXuat, $map);
-        $htmlXuat = null;
+        ];
     }
+    $xuatHtmlList = call_tms_post_multi('index-ajax.php', $xuatPayloads, 4);
+    foreach ($xuatHtmlList as $htmlXuat) {
+        parse_tms_ajax_debit_html($htmlXuat, $map);
+    }
+    unset($xuatHtmlList);
 
     // Khôi phục kieuXemTrucking = 6 (NHẬP mặc định)
     call_tms_post('index-crud.php', [
@@ -1317,13 +1360,19 @@ function fetch_vietsun_shipments($targetDate = null, $forceRefresh = false, $inc
     $cacheTtl = 60;
 
     $merged = null;
-    if (!$forceRefresh && file_exists($cacheFile) && (time() - filemtime($cacheFile) < $cacheTtl)) {
-        $cached = json_decode(file_get_contents($cacheFile), true);
-        if (is_array($cached) && count($cached) > 0) {
-            $merged = [];
-            foreach ($cached as $item) {
-                if (isset($item['idPo'])) {
-                    $merged[$item['idPo']] = $item;
+    if (!$forceRefresh && file_exists($cacheFile)) {
+        $age = time() - filemtime($cacheFile);
+        if ($age < 1800) {
+            $cached = json_decode(file_get_contents($cacheFile), true);
+            if (is_array($cached) && count($cached) > 0) {
+                $merged = [];
+                foreach ($cached as $item) {
+                    if (isset($item['idPo'])) {
+                        $merged[$item['idPo']] = $item;
+                    }
+                }
+                if ($age >= $cacheTtl) {
+                    $GLOBALS['_vs_shipments_bg_refresh'] = [$targetDate, $includeDebit, $fromDate, $toDate];
                 }
             }
         }
@@ -6461,6 +6510,18 @@ try {
             'trips'       => $vendorTrips,
             'importConts' => array_values($importConts)
         ]);
+        if (!empty($GLOBALS['_vs_shipments_bg_refresh'])) {
+            $bgArgs = $GLOBALS['_vs_shipments_bg_refresh'];
+            unset($GLOBALS['_vs_shipments_bg_refresh']);
+            @ignore_user_abort(true);
+            if (function_exists('fastcgi_finish_request')) {
+                fastcgi_finish_request();
+            } else {
+                @ob_end_flush();
+                @flush();
+            }
+            fetch_vietsun_shipments($bgArgs[0], true, $bgArgs[1], $bgArgs[2], $bgArgs[3]);
+        }
         exit;
     }
 

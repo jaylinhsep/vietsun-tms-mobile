@@ -1383,11 +1383,26 @@
     </div>
   </div>
 
-  <!-- THƯ VIỆN EXCELJS XUẤT FILE .XLSX CÓ STYLE, MERGE VÀ ĐỊNH DẠNG SỐ TIỀN CHUẨN FORM -->
-  <script src="/vendor/js/exceljs.min.js"></script>
+  <!-- THƯ VIỆN EXCELJS ĐƯỢC TẢI LAZY CHỈ KHI BẤM XUẤT EXCEL (TIẾT KIỆM ~925KB KHI MỞ TRANG) -->
   <script>
-    if (typeof ExcelJS === 'undefined') {
-      document.write('<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"><\\/script>');
+    let _excelJsLoadPromise = null;
+    function ensureExcelJsLoaded() {
+      if (typeof ExcelJS !== 'undefined') return Promise.resolve(true);
+      if (_excelJsLoadPromise) return _excelJsLoadPromise;
+      _excelJsLoadPromise = new Promise((resolve) => {
+        const s1 = document.createElement('script');
+        s1.src = '/vendor/js/exceljs.min.js';
+        s1.onload = () => resolve(typeof ExcelJS !== 'undefined');
+        s1.onerror = () => {
+          const s2 = document.createElement('script');
+          s2.src = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
+          s2.onload = () => resolve(typeof ExcelJS !== 'undefined');
+          s2.onerror = () => resolve(false);
+          document.head.appendChild(s2);
+        };
+        document.head.appendChild(s1);
+      });
+      return _excelJsLoadPromise;
     }
   </script>
 
@@ -1523,10 +1538,8 @@
         document.getElementById('vendorLoginView').style.display = 'none';
         initDates();
         loadMyFleet();
-        // Ưu tiên tải kế hoạch chuyến xe trước để giao diện hiện tức thì, sau đó mới tải ngầm báo cáo đối soát
-        loadVendorTrips().then(() => {
-          setTimeout(loadDebitReport, 300);
-        });
+        // Chỉ tải kế hoạch chuyến xe trước để giao diện hiện tức thì; tab Đối soát chỉ tải khi mở tab
+        loadVendorTrips();
         setTimeout(() => syncVendorPushSubscription(false), 900);
       }
       // Đóng dropdown gợi ý xe & gợi ý cont khi chạm ra ngoài
@@ -1540,14 +1553,14 @@
         }
       });
 
-      // Tự động làm mới dữ liệu chuyến xe Vendor mỗi 15 giây khi không mở modal thao tác
+      // Tự động làm mới dữ liệu chuyến xe Vendor mỗi 30 giây khi không mở modal thao tác
       setInterval(() => {
         const token = localStorage.getItem('vs_vendor_token');
         const modalOpen = document.querySelector('.modal-overlay.open');
         if (token && !document.hidden && !modalOpen) {
           loadVendorTrips(false);
         }
-      }, 15000);
+      }, 30000);
 
       // Tự động làm mới khi Vendor mở lại ứng dụng / sáng màn hình
       document.addEventListener('visibilitychange', () => {
@@ -1595,7 +1608,11 @@
       document.getElementById('floatingSizeDock').style.display = view === 'PLAN' ? 'flex' : 'none';
 
       if (view === 'DEBIT') {
-        renderDebitTable();
+        if (!lastDebitRevData) {
+          loadDebitReport();
+        } else {
+          renderDebitTable();
+        }
       }
     }
 
@@ -1752,7 +1769,10 @@
           detectAndNotifyNewVendorTrips(allVendorTrips);
           populatePlateFilters();
           renderPlanCards();
-          renderDebitTable();
+          const debitViewEl = document.getElementById('vendorViewDebit');
+          if (debitViewEl && debitViewEl.style.display !== 'none') {
+            renderDebitTable();
+          }
           try {
             localStorage.setItem(cacheKey, JSON.stringify({ trips: allVendorTrips, importConts: availableVendorImportConts }));
           } catch (_) {}
@@ -3302,7 +3322,11 @@
       const mmStr = refParts.length === 3 ? refParts[1] : String(new Date().getMonth() + 1).padStart(2, '0');
       const yyyyStr = refParts.length === 3 ? refParts[0] : String(new Date().getFullYear());
 
-      // Nếu có thư viện ExcelJS -> Xuất trực tiếp file .xlsx chuẩn 100% theo form
+      // Tải thư viện ExcelJS theo nhu cầu khi bấm Xuất Excel
+      if (typeof ExcelJS === 'undefined') {
+        showToast('⏳ Đang chuẩn bị file Excel...');
+        await ensureExcelJsLoaded();
+      }
       if (typeof ExcelJS !== 'undefined') {
         try {
           await exportToXlsx(exportTrips, {
