@@ -10,7 +10,18 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="VS Admin" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="theme-color" content="#0f172a" />
+  <meta name="theme-color" id="metaThemeColor" content="#0f172a" />
+  <script>
+    (function(){
+      try {
+        if (localStorage.getItem('vs_admin_theme') === 'dark') {
+          document.documentElement.classList.add('dark-theme');
+          var mt = document.getElementById('metaThemeColor');
+          if (mt) mt.setAttribute('content', '#0b1120');
+        }
+      } catch (_) {}
+    })();
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -97,17 +108,24 @@
       transform: translateY(-1px);
     }
 
-    /* BANNER THÔNG BÁO & CÀI ĐẶT APP TRÊN MOBILE */
-    .admin-notify-banner {
-      background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
-      border-bottom: 1.5px solid #93c5fd;
-      padding: 10px 16px;
-      display: flex;
-      justify-content: space-between;
+    /* NÚT CHUYỂN NHANH GIAO DIỆN SÁNG / TỐI */
+    .theme-toggle-btn {
+      background: rgba(255,255,255,0.16);
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.28);
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-weight: 800;
+      font-size: 11.5px;
+      cursor: pointer;
+      display: inline-flex;
       align-items: center;
-      gap: 12px;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.04);
+      gap: 4px;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: all 0.15s;
     }
+    .theme-toggle-btn:hover { background: rgba(255,255,255,0.25); }
     .inline-new-badge {
       display: none;
       align-items: center;
@@ -383,11 +401,10 @@
 
     @media (max-width: 640px) {
       .admin-nav { padding: max(10px, env(safe-area-inset-top)) 10px 10px; gap: 8px; }
-      .nav-title { font-size: 14.5px; line-height: 1.3; width: 100%; }
+      .nav-title { font-size: 14.5px; line-height: 1.3; width: 100%; justify-content: space-between; align-items: flex-start; }
       .nav-links { width: 100%; display: flex; flex-wrap: nowrap; justify-content: space-between; gap: 4px; }
       .nav-links a, .nav-links button { min-width: 0; padding: 6px 4px; font-size: 10.5px; white-space: nowrap; flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; justify-content: center; gap: 3px; }
       #btnNotifyAdmin { flex: 0 0 auto; width: auto; padding: 6px 9px; font-size: 13px; }
-      .admin-notify-banner { padding: 10px 12px; gap: 8px; flex-wrap: wrap; max-width: 100%; }
       .container { margin: 12px auto; padding: 0 10px; max-width: 100%; }
       .stats-row { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin-bottom: 10px; }
       .stat-card { padding: 7px 3px; border-radius: 9px; text-align: center; min-width: 0; overflow: hidden; }
@@ -447,6 +464,177 @@
       #sectionVendors .mobile-cards-list,
       #sectionDrivers .mobile-cards-list { display: grid; grid-template-columns: 1fr; gap: 10px; }
     }
+
+    /* ========================================================================
+       GIAO DIỆN TỐI (MIDNIGHT NAVY & WARM GOLD) - ZERO LOAD OVERHEAD
+       ======================================================================== */
+    html.dark-theme {
+      color-scheme: dark;
+      --primary: #f5c451;
+      --bg: #0b1120;
+      --card: #131c31;
+      --border: #24324b;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+    }
+    html.dark-theme body {
+      background:
+        radial-gradient(circle at 18% 0%, rgba(245, 196, 81, 0.08), transparent 42%),
+        radial-gradient(circle at 85% 12%, rgba(56, 189, 248, 0.07), transparent 38%),
+        #0b1120;
+      color: var(--text);
+    }
+    html.dark-theme .admin-nav {
+      background: linear-gradient(135deg, #070b14 0%, #111b30 100%);
+      border-bottom: 1px solid rgba(245, 196, 81, 0.24);
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+    }
+    html.dark-theme .theme-toggle-btn {
+      background: rgba(245, 196, 81, 0.16);
+      color: #fcd34d;
+      border-color: rgba(245, 196, 81, 0.45);
+    }
+    html.dark-theme .theme-toggle-btn:hover {
+      background: rgba(245, 196, 81, 0.28);
+    }
+    html.dark-theme .nav-links a,
+    html.dark-theme .nav-links button {
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: #e2e8f0;
+    }
+    html.dark-theme .nav-links .btn-install {
+      background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+      color: #0b1120;
+      border-color: #fde68a;
+    }
+    html.dark-theme .stat-card {
+      background: #131c31;
+      border-color: #24324b;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+    }
+    html.dark-theme .stat-card.active-tab-card {
+      outline: 2px solid #f5c451;
+      background: linear-gradient(135deg, #19243d 0%, #242014 100%);
+      box-shadow: 0 6px 18px rgba(245, 196, 81, 0.16);
+    }
+    html.dark-theme .stat-title { color: #94a3b8; }
+    html.dark-theme #statVendorCount { color: #60a5fa !important; }
+    html.dark-theme #statPendingCount { color: #fbbf24 !important; }
+    html.dark-theme #statExport40PendingCount { color: #fb923c !important; }
+    html.dark-theme #statDriverCount { color: #4ade80 !important; }
+    html.dark-theme .toolbar,
+    html.dark-theme #sectionApprovals .toolbar,
+    html.dark-theme .table-card,
+    html.dark-theme .modal-box,
+    html.dark-theme .login-box,
+    html.dark-theme .entity-card,
+    html.dark-theme .approval-card {
+      background: #131c31 !important;
+      border-color: #24324b !important;
+      color: #f1f5f9 !important;
+    }
+    html.dark-theme .approval-card.is-fresh-arrival {
+      border-color: #f5c451 !important;
+      border-left: 5px solid #f5c451 !important;
+      background: linear-gradient(135deg, #18233b 0%, #262113 100%) !important;
+      box-shadow: 0 4px 16px rgba(245, 196, 81, 0.18);
+    }
+    html.dark-theme .ap-po-bar,
+    html.dark-theme .ap-diff-box,
+    html.dark-theme .entity-card-meta {
+      background: #0d1526 !important;
+      border-color: #2a3954 !important;
+      color: #e2e8f0 !important;
+    }
+    html.dark-theme .ap-diff-box { border-color: rgba(245, 196, 81, 0.35) !important; }
+    html.dark-theme .form-control,
+    html.dark-theme #approvalDatePopover input[type="date"] {
+      background: #0b1120 !important;
+      border-color: #2e3d59 !important;
+      color: #f8fafc !important;
+    }
+    html.dark-theme .form-control:focus {
+      outline: none;
+      border-color: #f5c451 !important;
+      box-shadow: 0 0 0 2px rgba(245, 196, 81, 0.18);
+    }
+    html.dark-theme #btnApprovalDateToggle,
+    html.dark-theme #sectionApprovals .toolbar .btn[onclick*="loadOverview"] {
+      background: #0b1120 !important;
+      border-color: #2e3d59 !important;
+      color: #e2e8f0 !important;
+    }
+    html.dark-theme #approvalDatePopover {
+      background: #131c31 !important;
+      border-color: #2e3d59 !important;
+      color: #f1f5f9 !important;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55) !important;
+    }
+    html.dark-theme #approvalDatePopover div,
+    html.dark-theme #approvalDatePopover span,
+    html.dark-theme .form-group label {
+      color: #cbd5e1 !important;
+    }
+    html.dark-theme .stick-filter-group {
+      background: #0b1120;
+      border-color: #24324b;
+    }
+    html.dark-theme .stick-btn {
+      background: #162138;
+      border-color: #2e3d59;
+      color: #cbd5e1;
+    }
+    html.dark-theme .stick-btn-n { color: #93c5fd; }
+    html.dark-theme .stick-btn-x,
+    html.dark-theme .stick-btn-x40 { color: #fcd34d; }
+    html.dark-theme .stick-badge {
+      background: rgba(255, 255, 255, 0.1);
+      color: #f8fafc;
+    }
+    html.dark-theme .btn-primary {
+      background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%) !important;
+      color: #0b1120 !important;
+      font-weight: 800;
+    }
+    html.dark-theme .inline-new-badge {
+      background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+      color: #0b1120;
+    }
+    html.dark-theme th {
+      background: #0e1628;
+      color: #f5c451;
+      border-bottom-color: #24324b;
+    }
+    html.dark-theme td {
+      border-bottom-color: #1f2b42;
+      color: #e2e8f0;
+    }
+    html.dark-theme tr:hover { background: #18233a; }
+    html.dark-theme .badge-code { background: rgba(59, 130, 246, 0.22); color: #93c5fd; }
+    html.dark-theme .badge-pass { background: rgba(245, 196, 81, 0.18); color: #fcd34d; }
+    html.dark-theme #approvalsCardList > div[style*="background:#fff"],
+    html.dark-theme #vendorsMobileCards > div,
+    html.dark-theme #driversMobileCards > div {
+      background: #131c31 !important;
+      border-color: #24324b !important;
+      color: #cbd5e1 !important;
+    }
+    html.dark-theme .approval-card b[style*="color:#0f172a"],
+    html.dark-theme .approval-card div[style*="color:#1e293b"],
+    html.dark-theme .approval-card div[style*="color:#334155"],
+    html.dark-theme .entity-card b,
+    html.dark-theme .login-box h2 {
+      color: #f1f5f9 !important;
+    }
+    html.dark-theme .approval-card b[style*="color:#1e40af"] {
+      color: #f5c451 !important;
+    }
+    html.dark-theme .approval-card span[style*="color:#475569"],
+    html.dark-theme .approval-card span[style*="color:#64748b"],
+    html.dark-theme .approval-card div[style*="color:#64748b"] {
+      color: #94a3b8 !important;
+    }
   </style>
 </head>
 <body>
@@ -478,14 +666,17 @@
 
   <header class="admin-nav">
     <div class="nav-title">
-      <span>⚙️</span>
-      <div>
-        <div style="display:flex;align-items:center;gap:6px;row-gap:4px;flex-wrap:wrap;line-height:1.3;">
-          <span id="adminTitleText">QUẢN TRỊ VENDOR & DUYỆT TMS</span>
-          <span id="adminRoleBadge" style="display:inline-flex;align-items:center;"></span>
+      <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+        <span>⚙️</span>
+        <div style="min-width:0;">
+          <div style="display:flex;align-items:center;gap:6px;row-gap:4px;flex-wrap:wrap;line-height:1.3;">
+            <span id="adminTitleText">QUẢN TRỊ VENDOR & DUYỆT TMS</span>
+            <span id="adminRoleBadge" style="display:inline-flex;align-items:center;"></span>
+          </div>
+          <div id="adminSubtitleText" style="font-size:11px;font-weight:500;opacity:0.8;margin-top:5px;line-height:1.35;">Kiểm duyệt thông tin đẩy TMS & Quản lý đội xe</div>
         </div>
-        <div id="adminSubtitleText" style="font-size:11px;font-weight:500;opacity:0.8;margin-top:5px;line-height:1.35;">Kiểm duyệt thông tin đẩy TMS & Quản lý đội xe</div>
       </div>
+      <button type="button" id="btnThemeToggle" class="theme-toggle-btn" onclick="toggleAdminTheme()" title="Chuyển nhanh giao diện Sáng / Tối">🌙 Tối</button>
     </div>
     <div class="nav-links">
       <button type="button" class="btn-notify notify-need" id="btnNotifyAdmin" onclick="handleNotifyButtonClick()" title="Bật / Cài đặt thông báo">🔔</button>
@@ -495,21 +686,6 @@
       <button onclick="logoutAdmin()" style="background:rgba(220,38,38,0.85);">🔒 LOCK</button>
     </div>
   </header>
-
-  <!-- BANNER MỜI BẬT THÔNG BÁO KHI CÓ YÊU CẦU MỚI -->
-  <div id="adminNotifyBanner" class="admin-notify-banner" style="display:none;">
-    <div style="display:flex;align-items:center;gap:10px;flex:1 1 220px;min-width:0;">
-      <span style="font-size:24px;flex-shrink:0;">🔔</span>
-      <div style="min-width:0;">
-        <div style="font-weight:800;font-size:13px;color:#1e3a8a;">Bật thông báo khi có yêu cầu duyệt từ Vendor / Tài xế</div>
-        <div style="font-size:11.5px;color:#475569;">Nhận cảnh báo nổi + âm thanh ngay lập tức kể cả khi thu nhỏ trình duyệt hoặc tắt màn hình PWA</div>
-      </div>
-    </div>
-    <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;">
-      <button type="button" class="btn-install-cta" style="background:#1d4ed8;" onclick="enableAdminNotifications()">Bật Ngay</button>
-      <button type="button" class="btn-install-close" onclick="dismissNotifyBanner()" title="Để sau">✕</button>
-    </div>
-  </div>
 
   <main class="container">
     <div class="stats-row" id="statsRowContainer" style="margin-bottom:14px;">
@@ -1180,13 +1356,29 @@
       return localStorage.getItem('vs_admin_sound_enabled') !== '0';
     }
 
+    function applyAdminTheme(mode) {
+      const isDark = mode === 'dark';
+      document.documentElement.classList.toggle('dark-theme', isDark);
+      try { localStorage.setItem('vs_admin_theme', isDark ? 'dark' : 'light'); } catch (_) {}
+      const btn = document.getElementById('btnThemeToggle');
+      if (btn) {
+        btn.textContent = isDark ? '☀️ Sáng' : '🌙 Tối';
+        btn.title = isDark ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối';
+      }
+      const meta = document.getElementById('metaThemeColor');
+      if (meta) meta.setAttribute('content', isDark ? '#0b1120' : '#0f172a');
+    }
+
+    function toggleAdminTheme() {
+      const next = document.documentElement.classList.contains('dark-theme') ? 'light' : 'dark';
+      applyAdminTheme(next);
+    }
+
     function updateNotifyUI() {
       const btn = document.getElementById('btnNotifyAdmin');
-      const banner = document.getElementById('adminNotifyBanner');
       const hasNotifApi = ('Notification' in window);
       const perm = hasNotifApi ? Notification.permission : 'unsupported';
       const enabled = isNotifyEnabledPref();
-      const loggedIn = Boolean(localStorage.getItem('vs_admin_token'));
 
       if (btn) {
         btn.classList.remove('notify-on', 'notify-need', 'notify-blocked');
@@ -1205,14 +1397,6 @@
           btn.classList.add('notify-need');
           btn.textContent = '🔔';
           btn.title = 'Bấm để bật thông báo';
-        }
-      }
-
-      if (banner) {
-        if (loggedIn && hasNotifApi && perm === 'default' && !sessionStorage.getItem('vs_admin_notify_banner_dismissed')) {
-          banner.style.display = 'flex';
-        } else {
-          banner.style.display = 'none';
         }
       }
 
@@ -1252,12 +1436,6 @@
         <div style="margin-top:4px;">• <b>Đẩy nền (Web Push):</b> ${pushLabel}</div>
         <div style="margin-top:4px;">• <b>Phạm vi tài khoản:</b> ${currentAdminLevel === 'export_40' ? 'Chỉ thông báo Cont Hàng Xuất 40"' : 'Toàn bộ yêu cầu Duyệt TMS (Nhập & Xuất)'}</div>
       `;
-    }
-
-    function dismissNotifyBanner() {
-      const b = document.getElementById('adminNotifyBanner');
-      if (b) b.style.display = 'none';
-      sessionStorage.setItem('vs_admin_notify_banner_dismissed', '1');
     }
 
     function handleNotifyButtonClick() {
@@ -1618,6 +1796,7 @@
     }
 
     window.addEventListener('DOMContentLoaded', () => {
+      applyAdminTheme(document.documentElement.classList.contains('dark-theme') ? 'dark' : 'light');
       // Mở khóa Web Audio trên thao tác đầu tiên của người dùng
       document.addEventListener('pointerdown', () => unlockAdminAudio(), { once: true });
 
@@ -1630,7 +1809,7 @@
       // Đăng ký Service Worker cho Admin PWA & tự động reload khi có bản mới (tránh iOS PWA bị kẹt cache cũ)
       if ('serviceWorker' in navigator) {
         const hadController = Boolean(navigator.serviceWorker.controller);
-        const swPath = window.location.pathname.includes('/admin') ? '/admin/sw.js?v=8' : 'sw.js?v=8';
+        const swPath = window.location.pathname.includes('/admin') ? '/admin/sw.js?v=9' : 'sw.js?v=9';
         navigator.serviceWorker.register(swPath).then((reg) => {
           swRegistration = reg;
           try { reg.update(); } catch (_) {}
