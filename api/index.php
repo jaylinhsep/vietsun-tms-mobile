@@ -6098,6 +6098,7 @@ try {
         $fromDate = $_GET['fromDate'] ?? null;
         $toDate = $_GET['toDate'] ?? null;
         $forceRefresh = !empty($_GET['refresh']);
+        $planOnly = !empty($_GET['planOnly']);
 
         $stDrv = $pdo->prepare("SELECT driver_name, phone, cccd, gplx FROM drivers WHERE assigned_plate = ? LIMIT 1");
         $stDrv->execute([$plate]);
@@ -6394,6 +6395,7 @@ try {
         $fromDate = $_GET['fromDate'] ?? null;
         $toDate = $_GET['toDate'] ?? null;
         $forceRefresh = !empty($_GET['refresh']);
+        $planOnly = !empty($_GET['planOnly']);
 
         // Lấy danh sách biển số xe thuộc Vendor này để đối chiếu cả theo số xe lẫn tên ĐVVT
         $stDrv = $pdo->prepare("SELECT assigned_plate, driver_name, phone, cccd, gplx FROM drivers WHERE vendor_id = ?");
@@ -6435,8 +6437,11 @@ try {
             }
         } catch (Exception $e) {}
 
-        // Vendor cần cước Debit để xem tab Chuyến xe & Đối soát (bao phủ đầy đủ kỳ fromDate -> toDate)
-        $all = fetch_vietsun_shipments($targetDate, $forceRefresh, true, $fromDate, $toDate);
+        // Nếu planOnly=1 (mở tab Kế hoạch điều xe): chỉ lấy chuyến gần đây & bỏ qua bảng giá Debit 40 ngày -> tải < 100ms (~25KB thay vì ~950KB)
+        $all = $planOnly
+            ? fetch_vietsun_shipments($targetDate, $forceRefresh, false)
+            : fetch_vietsun_shipments($targetDate, $forceRefresh, true, $fromDate, $toDate);
+        $planMinDateIso = $planOnly ? date('Y-m-d', strtotime(($targetDate ?: date('Y-m-d')) . ' -3 days')) : '';
         $vendorTrips = [];
         $todayIso = date('Y-m-d');
         foreach ($all as $item) {
@@ -6448,8 +6453,11 @@ try {
             $matchPlate  = ($itemPlate !== '' && isset($fleetMap[$itemPlate]));
 
             if ($matchVendor || $matchPlate) {
+                $tripDateIso = get_shipment_date_iso($item);
+                if ($planOnly && $tripDateIso !== '' && $tripDateIso < $planMinDateIso) {
+                    continue;
+                }
                 if ($itemPlate !== '') {
-                    $tripDateIso = get_shipment_date_iso($item);
                     $resolvedDrv = resolve_driver_for_trip($item['idPo'] ?? '', $itemPlate, $tripDateIso, $snapshotsMap, $historyByPlate, $fleetMap);
                     if ($resolvedDrv) {
                         $item['_driverName']   = $resolvedDrv['name'];

@@ -1538,8 +1538,14 @@
         document.getElementById('vendorLoginView').style.display = 'none';
         initDates();
         loadMyFleet();
-        // Chỉ tải kế hoạch chuyến xe trước để giao diện hiện tức thì; tab Đối soát chỉ tải khi mở tab
-        loadVendorTrips();
+        // Tải siêu tốc các chuyến kế hoạch gần đây (~25KB) để hiện ngay trong <0.2s, sau đó tải ngầm full kỳ đối soát
+        loadVendorTrips(false, { planOnly: true }).then(() => {
+          setTimeout(() => {
+            if (!fullVendorDataLoaded) {
+              loadVendorTrips(false, { planOnly: false, silent: true });
+            }
+          }, 1200);
+        });
         setTimeout(() => syncVendorPushSubscription(false), 900);
       }
       // Đóng dropdown gợi ý xe & gợi ý cont khi chạm ra ngoài
@@ -1558,7 +1564,9 @@
         const token = localStorage.getItem('vs_vendor_token');
         const modalOpen = document.querySelector('.modal-overlay.open');
         if (token && !document.hidden && !modalOpen) {
-          loadVendorTrips(false);
+          const isDebitOpen = document.getElementById('vendorViewDebit').style.display !== 'none';
+          const usePlanOnly = !isDebitOpen && planDateMode !== 'ALL';
+          loadVendorTrips(false, { planOnly: usePlanOnly, silent: true });
         }
       }, 30000);
 
@@ -1608,7 +1616,12 @@
       document.getElementById('floatingSizeDock').style.display = view === 'PLAN' ? 'flex' : 'none';
 
       if (view === 'DEBIT') {
-        if (!lastDebitRevData) {
+        if (!fullVendorDataLoaded) {
+          loadVendorTrips(false, { planOnly: false }).then(() => {
+            if (!lastDebitRevData) loadDebitReport();
+            else renderDebitTable();
+          });
+        } else if (!lastDebitRevData) {
           loadDebitReport();
         } else {
           renderDebitTable();
@@ -1646,6 +1659,8 @@
       } else if (mode === 'TOMORROW') {
         planSelectedDate = getLocalTodayISO(1);
         document.getElementById('planCustomDate').value = planSelectedDate;
+      } else if (mode === 'ALL' && !fullVendorDataLoaded) {
+        loadVendorTrips(false, { planOnly: false });
       }
       renderPlanCards();
     }
@@ -1724,13 +1739,18 @@
       }
     }
 
-    async function loadVendorTrips(forceRefresh = false) {
+    let fullVendorDataLoaded = false;
+
+    async function loadVendorTrips(forceRefresh = false, opts = {}) {
       const token = localStorage.getItem('vs_vendor_token');
       const vInfo = JSON.parse(localStorage.getItem('vs_vendor_info') || '{}');
       document.getElementById('navVendorCode').textContent = vInfo.code || vInfo.name || 'VENDOR';
 
+      const isDebitOpen = document.getElementById('vendorViewDebit')?.style.display !== 'none';
+      const planOnly = opts.planOnly !== undefined ? Boolean(opts.planOnly) : (!forceRefresh && !isDebitOpen && planDateMode !== 'ALL' && !fullVendorDataLoaded);
+
       // ⚡ TỨC THÌ (Stale-While-Revalidate): Hiện ngay kế hoạch chuyến xe đã lưu gần nhất trong 0.01 giây
-      const cacheKey = `vs_vendor_cache_${planSelectedDate}`;
+      const cacheKey = `vs_vendor_plan_cache_${planSelectedDate}`;
       if (!forceRefresh && allVendorTrips.length === 0) {
         try {
           const cached = JSON.parse(localStorage.getItem(cacheKey) || 'null');
@@ -1748,8 +1768,9 @@
         const toEl = document.getElementById('reportToDate');
         const rFrom = fromEl ? fromEl.value : '';
         const rTo = toEl ? toEl.value : '';
-        const rangeParams = (rFrom && rTo) ? `&fromDate=${encodeURIComponent(rFrom)}&toDate=${encodeURIComponent(rTo)}` : '';
-        const url = `${API_BASE}/vendor/trips&date=${encodeURIComponent(planSelectedDate)}${rangeParams}${forceRefresh ? '&refresh=1' : ''}`;
+        const rangeParams = (!planOnly && rFrom && rTo) ? `&fromDate=${encodeURIComponent(rFrom)}&toDate=${encodeURIComponent(rTo)}` : '';
+        const planParam = planOnly ? '&planOnly=1' : '';
+        const url = `${API_BASE}/vendor/trips&date=${encodeURIComponent(planSelectedDate)}${rangeParams}${planParam}${forceRefresh ? '&refresh=1' : ''}`;
         const resLive = await fetch(url, {
           headers: { 'Authorization': `Bearer ${token}` }
         });
@@ -1760,7 +1781,30 @@
         }
         const liveData = await resLive.json();
         if (liveData.ok) {
-          allVendorTrips = liveData.trips || [];
+          const incomingTrips = liveData.trips || [];
+          if (planOnly && fullVendorDataLoaded && allVendorTrips.length > 0) {
+            // Giữ lại các chuyến lịch sử đối soát đã tải, chỉ cập nhật/ghép các chuyến mới trong planOnly
+            const byId = new Map();
+            allVendorTrips.forEach(t => byId.set(String(t.idPo), t));
+            incomingTrips.forEach(t => {
+              const prev = byId.get(String(t.idPo));
+              if (prev && prev._debitRate && !t._debitRate) {
+                t._debitRate = prev._debitRate;
+                t._debitNote = prev._debitNote;
+                t._tmsBocXep = prev._tmsBocXep;
+                t._tmsCpKhac = prev._tmsCpKhac;
+                t._veCauDuong = prev._veCauDuong;
+                t._driverPhatSinh = prev._driverPhatSinh;
+                t._driverExpDetail = prev._driverExpDetail;
+              }
+              byId.set(String(t.idPo), t);
+            });
+            allVendorTrips = Array.from(byId.values());
+          } else {
+            allVendorTrips = incomingTrips;
+            if (!planOnly) fullVendorDataLoaded = true;
+          }
+
           if (liveData.importConts && Array.isArray(liveData.importConts)) {
             availableVendorImportConts = liveData.importConts;
           } else {
@@ -1773,9 +1817,11 @@
           if (debitViewEl && debitViewEl.style.display !== 'none') {
             renderDebitTable();
           }
-          try {
-            localStorage.setItem(cacheKey, JSON.stringify({ trips: allVendorTrips, importConts: availableVendorImportConts }));
-          } catch (_) {}
+          if (planOnly) {
+            try {
+              localStorage.setItem(cacheKey, JSON.stringify({ trips: incomingTrips, importConts: availableVendorImportConts }));
+            } catch (_) {}
+          }
           if (forceRefresh) showToast('✅ Đã đồng bộ dữ liệu mới nhất từ TMS!');
         }
       } catch (err) {
