@@ -2173,7 +2173,7 @@
             <td><span class="wh-badge">${w.wh_code}</span></td>
             <td style="font-weight:700; color:#0f172a;">${w.kho_name || '-'}</td>
             <td style="color:#334155;">${w.dia_chi || '-'}</td>
-            <td><span class="tinh-tag">${w.tinh_tms || '-'}</span></td>
+            <td><span class="tinh-tag" style="cursor:pointer;" onclick="openWarehouseModal('${w.wh_code}')" title="Bấm để chỉnh sửa Tỉnh & thông tin kho ${w.wh_code}">${w.tinh_tms || '-'} ✏️</span></td>
             <td style="font-size:11.5px; color:#475569;">${w.customers || '-'}</td>
             <td style="text-align:right; white-space:nowrap;">
               <span style="font-weight:800; color:#0f3a6d; font-size:13px;">${w.total_count}</span> cont

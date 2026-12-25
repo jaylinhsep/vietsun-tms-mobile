@@ -6165,6 +6165,21 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
       }
     }
 
+    function toTmsProvinceFormat(rawTinh) {
+      const s = String(rawTinh || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/đ/g, "d")
+        .replace(/Đ/g, "D")
+        .trim()
+        .toUpperCase()
+        .replace(/\s+/g, " ");
+      if (!s) return "";
+      if (s === "HCM" || s === "TPHCM" || s === "TP.HCM" || s === "TP HCM" || s === "HO CHI MINH") return "HO CHI MINH";
+      if (s === "BRVT" || s === "BA RIA VUNG TAU" || s === "BA RIA - VUNG TAU") return "BA RIA VUNG TAU";
+      return s;
+    }
+
     function selectWarehouseSuggestion(idx) {
       const item = cachedWarehouseSuggestions[idx];
       if (!item || !currentEditingPo) return;
@@ -6184,9 +6199,10 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
       }
       onFieldChanged("khoNhanHangPo");
 
-      // Nếu kho quen thuộc có kèm Tỉnh / Địa chỉ chuẩn và khác hiện tại thì tự động điền & đồng bộ luôn
-      if (item.tinh && inpTinh && inpTinh.value.trim().toUpperCase() !== item.tinh.toUpperCase()) {
-        inpTinh.value = item.tinh;
+      // Nếu kho quen thuộc có kèm Tỉnh / Địa chỉ chuẩn -> luôn chuẩn hóa Tỉnh viết HOA không dấu như TMS gốc (VD: HO CHI MINH, DONG NAI...)
+      const tmsTinh = toTmsProvinceFormat(item.tinh);
+      if (tmsTinh && inpTinh && toTmsProvinceFormat(inpTinh.value) !== tmsTinh) {
+        inpTinh.value = tmsTinh;
         onFieldChanged("tinhNhanPo");
       }
       if (item.diaChi && inpDiaChi && inpDiaChi.value.trim() !== item.diaChi) {
@@ -6454,6 +6470,10 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
             notePo: 50
           };
           const maxLen = lengthMap[fieldName] || 100;
+          if (fieldName === "tinhNhanPo" || fieldName === "tinhXuatHangPo") {
+            rawVal = toTmsProvinceFormat(rawVal);
+            inpEl.value = rawVal;
+          }
           await postCrudUpdate({
             TenDangNhap: state.username,
             userString: state.userString,
