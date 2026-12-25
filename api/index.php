@@ -2371,7 +2371,7 @@ try {
 
     // Đảm bảo bảng lưu Link định vị Google Maps (tms_trip_gps + cột gps_link trên tms_warehouses_2026)
     $ensureGpsSchema = function($pdo) {
-        $flag = sys_get_temp_dir() . '/vietsun_gps_schema_v1.flag';
+        $flag = sys_get_temp_dir() . '/vietsun_gps_schema_v2.flag';
         if (file_exists($flag)) return;
         try {
             $pdo->exec("
@@ -2389,7 +2389,22 @@ try {
                 if (!$col) {
                     $pdo->exec("ALTER TABLE `tms_warehouses_2026` ADD COLUMN `gps_link` TEXT NULL AFTER `custom_rates_json`");
                 }
+                // Tự động dọn 1 lần các dòng kho placeholder (THONG BAO SAU, dấu chấm...) bị dính nhầm GPS từ code cũ
+                $pdo->exec("
+                    UPDATE `tms_warehouses_2026`
+                    SET `gps_link` = ''
+                    WHERE (`gps_link` IS NOT NULL AND `gps_link` != '')
+                      AND (
+                        UPPER(TRIM(COALESCE(`kho_name`, ''))) IN ('THONG BAO SAU', 'THÔNG BÁO SAU', 'CHUA CAP NHAT', 'CHƯA CẬP NHẬT', '.', '-', '--')
+                        OR UPPER(TRIM(COALESCE(`dia_chi`, ''))) IN ('THONG BAO SAU', 'THÔNG BÁO SAU', 'CHUA CAP NHAT', 'CHƯA CẬP NHẬT', '.', '-', '--')
+                      )
+                ");
             }
+            $pdo->exec("
+                DELETE FROM `tms_trip_gps`
+                WHERE UPPER(TRIM(COALESCE(`kho_name`, ''))) IN ('THONG BAO SAU', 'THÔNG BÁO SAU', 'CHUA CAP NHAT', 'CHƯA CẬP NHẬT', '.', '-', '--')
+                   OR UPPER(TRIM(COALESCE(`dia_chi`, ''))) IN ('THONG BAO SAU', 'THÔNG BÁO SAU', 'CHUA CAP NHAT', 'CHƯA CẬP NHẬT', '.', '-', '--')
+            ");
             @file_put_contents($flag, '1');
         } catch (Exception $e) {}
     };
@@ -2693,7 +2708,12 @@ try {
         $khach = trim((string)($jsonBody['tenKhachPo'] ?? ''));
         $gpsLink = trim((string)($jsonBody['gpsLink'] ?? ''));
 
-        if ($idPo !== '') {
+        $kCodeCheck = to_clean_code($khoName);
+        $aCodeCheck = to_clean_code($diaChi);
+        $isPlaceholderTarget = in_array($kCodeCheck, ['THONGBAOSAU', 'CHUACAPNHAT', ''], true)
+            || in_array($aCodeCheck, ['THONGBAOSAU', 'CHUACAPNHAT'], true);
+
+        if ($idPo !== '' && !$isPlaceholderTarget) {
             if ($gpsLink !== '') {
                 $st = $pdo->prepare("
                     INSERT INTO `tms_trip_gps` (`id_po`, `kho_name`, `dia_chi`, `gps_link`)
@@ -2710,7 +2730,7 @@ try {
         $syncedWhCode = '';
         try {
             $tbl = $pdo->query("SHOW TABLES LIKE 'tms_warehouses_2026'")->fetchColumn();
-            if ($tbl && ($khoName !== '' || $diaChi !== '')) {
+            if ($tbl && !$isPlaceholderTarget && ($khoName !== '' || $diaChi !== '')) {
                 $kCodeTarget = to_clean_code($khoName);
                 $aCodeTarget = to_clean_code($diaChi);
                 $whRows = $pdo->query("SELECT wh_code, kho_name, dia_chi FROM tms_warehouses_2026")->fetchAll();
@@ -5210,6 +5230,28 @@ try {
             $stSearch->execute([$like, $like, $like, $like, $prefixLike]);
             $rows = $stSearch->fetchAll();
             echo json_encode(['ok' => true, 'warehouses' => $rows], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+
+        // POST cuoc/clear-gps-batch: Xóa link GPS hàng loạt cho các kho đã chọn (dọn các kho bị gắn nhầm GPS từ trước)
+        if ($route === 'cuoc/clear-gps-batch') {
+            $whCodes = $jsonBody['wh_codes'] ?? [];
+            if (empty($whCodes)) {
+                http_response_code(400);
+                echo json_encode(['ok' => false, 'error' => 'Chưa chọn Mã Kho cần xóa GPS!']);
+                exit;
+            }
+            $st = $pdo->prepare("UPDATE tms_warehouses_2026 SET gps_link = '' WHERE wh_code = ?");
+            $cnt = 0;
+            foreach ($whCodes as $wc) {
+                $st->execute([trim((string)$wc)]);
+                $cnt++;
+            }
+            echo json_encode([
+                'ok'      => true,
+                'cleared' => $cnt,
+                'message' => "Đã xóa link định vị GPS khỏi $cnt mã kho đã chọn!"
+            ]);
             exit;
         }
 

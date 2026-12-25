@@ -768,6 +768,8 @@
           <input type="text" id="whSearch" class="input search-input" placeholder="🔍 Tìm Mã kho, Tên kho, Địa chỉ, Khách hàng, Mã tuyến..." oninput="resetAndRenderWarehouses()" />
           <select id="whStatusFilter" class="select" onchange="resetAndRenderWarehouses()">
             <option value="ALL">📊 Tất cả Kho năm 2026</option>
+            <option value="HAS_GPS">📍 Đã có Link Định Vị (GPS)</option>
+            <option value="DUP_GPS">🚨 Cảnh báo: Trùng Link GPS với kho khác</option>
             <option value="MATCHED">✅ Đã gán Mã Tuyến Đường</option>
             <option value="DEBIT_MATCH">💰 Gán tự động theo lịch sử giá Debit 25/08</option>
             <option value="EXCEPTION">🟣 Kho Ngoại Lệ (Giữ nguyên giá đã Debit)</option>
@@ -1015,6 +1017,7 @@
     <span style="font-weight:700;" id="bulkCountText">Đã chọn 0 kho</span>
     <input type="text" list="routesDatalist" id="bulkRouteInput" class="input" style="min-width:260px;" placeholder="Gõ Mã tuyến hoặc Tên KCN để gán hàng loạt..." />
     <button class="btn btn-success" onclick="applyBulkRouteAssign()">✅ Gán Tuyến Hàng Loạt</button>
+    <button class="btn btn-warning" onclick="applyBulkClearGps()">🧹 Xóa GPS Đã Chọn</button>
     <button class="btn btn-danger" onclick="applyBulkDeleteWarehouses()">🗑️ Xóa Kho Đã Chọn</button>
     <button class="btn btn-outline" onclick="clearBulkSelection()">Bỏ chọn</button>
   </div>
@@ -2103,9 +2106,19 @@
       const prov = document.getElementById('whProvinceFilter').value;
       const minVol = parseInt(document.getElementById('whMinVolFilter').value || '0', 10);
 
+      // Đếm số kho trùng cùng 1 link GPS để lọc cảnh báo DUP_GPS
+      const gpsCountMap = {};
+      appData.warehouses.forEach(w => {
+        const g = (w.gps_link || '').trim();
+        if (g) gpsCountMap[g] = (gpsCountMap[g] || 0) + 1;
+      });
+
       filteredWarehouses = appData.warehouses.filter(w => {
         if ((w.total_count || 0) < minVol) return false;
         if (prov && w.tinh_tms !== prov) return false;
+        const gLink = (w.gps_link || '').trim();
+        if (st === 'HAS_GPS' && !gLink) return false;
+        if (st === 'DUP_GPS' && (!gLink || (gpsCountMap[gLink] || 0) <= 1)) return false;
         const isException = w.route_code === 'NGOAI-LE' || w.match_confidence === 'EXCEPTION';
         if (st === 'MATCHED' && (!w.route_code || isException)) return false;
         if (st === 'DEBIT_MATCH' && w.match_confidence !== 'DEBIT_MATCH') return false;
@@ -2115,7 +2128,7 @@
         if (flow === 'NHAP' && w.nhap_count <= 0) return false;
         if (flow === 'XUAT' && w.xuat_count <= 0) return false;
         if (q) {
-          const hay = normStr(`${w.wh_code} ${w.kho_name} ${w.dia_chi} ${w.tinh_tms} ${w.customers} ${w.route_code} ${w.match_reason}`);
+          const hay = normStr(`${w.wh_code} ${w.kho_name} ${w.dia_chi} ${w.tinh_tms} ${w.customers} ${w.route_code} ${w.match_reason} ${w.gps_link || ''}`);
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -2284,6 +2297,35 @@
         showToast(`Đã xóa mã kho ${whCode}!`, '#16a34a');
       } catch (e) {
         showToast('Lỗi xóa kho: ' + e.message, '#dc2626');
+      }
+    }
+
+    async function applyBulkClearGps() {
+      const codes = [...selectedWhCodes];
+      if (!codes.length) return;
+      const pass = prompt(`🧹 Bạn sắp XÓA link định vị GPS khỏi ${codes.length} mã kho đã chọn.\nNhập mật khẩu (1) để xác nhận:`);
+      if (pass === null) return;
+      if (pass.trim() !== '1') {
+        showToast('❌ Sai mật khẩu xác nhận!', '#dc2626');
+        return;
+      }
+      try {
+        const res = await fetch('/api/index.php?route=cuoc/clear-gps-batch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ wh_codes: codes })
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error);
+        appData.warehouses.forEach(w => {
+          if (selectedWhCodes.has(w.wh_code)) w.gps_link = '';
+        });
+        clearBulkSelection();
+        rebuildMapsAndStats();
+        resetAndRenderWarehouses();
+        showToast(data.message, '#16a34a');
+      } catch (e) {
+        showToast('Lỗi xóa GPS hàng loạt: ' + e.message, '#dc2626');
       }
     }
 
