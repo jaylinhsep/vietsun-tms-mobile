@@ -270,6 +270,7 @@
       display: flex;
       flex-direction: column;
       gap: 8px;
+      height: 100%;
       min-width: 0;
       overflow-wrap: anywhere;
     }
@@ -286,12 +287,13 @@
     .ap-diff-box {
       background: #fffbeb; border: 1px dashed #fcd34d; border-radius: 8px;
       padding: 8px 10px; font-size: 13px; display: flex; flex-direction: column; gap: 4px;
+      flex: 1; justify-content: flex-start;
     }
     .ap-actions {
-      display: flex; gap: 8px; margin-top: 2px;
+      display: flex; gap: 8px; margin-top: auto;
     }
     .ap-actions .btn {
-      flex: 1; justify-content: center; padding: 10px 12px; font-size: 13px; border-radius: 9px;
+      flex: 1; justify-content: center; padding: 10px 8px; font-size: 12.5px; border-radius: 9px; white-space: nowrap;
     }
 
     /* 2 NÚT LỌC STICK: N & X CHO MỤC DUYỆT TMS */
@@ -1944,7 +1946,7 @@
       // Đăng ký Service Worker cho Admin PWA & tự động reload khi có bản mới (tránh iOS PWA bị kẹt cache cũ)
       if ('serviceWorker' in navigator) {
         const hadController = Boolean(navigator.serviceWorker.controller);
-        const swPath = window.location.pathname.includes('/admin') ? '/admin/sw.js?v=12' : 'sw.js?v=12';
+        const swPath = window.location.pathname.includes('/admin') ? '/admin/sw.js?v=13' : 'sw.js?v=13';
         navigator.serviceWorker.register(swPath).then((reg) => {
           swRegistration = reg;
           try { reg.update(); } catch (_) {}
