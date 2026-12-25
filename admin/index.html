@@ -629,6 +629,8 @@
     }
     html.dark-theme #btnApprovalDateToggle,
     html.dark-theme #sectionApprovals .toolbar .btn[onclick*="loadOverview"],
+    html.dark-theme .toolbar .btn:not(.btn-primary):not(.btn-success),
+    html.dark-theme .table-card .btn:not(.btn-primary):not(.btn-success),
     html.dark-theme .ap-actions .btn:not(.btn-success),
     html.dark-theme .modal-box .btn:not(.btn-primary):not(.btn-success),
     html.dark-theme .login-box button[type="button"],
@@ -636,6 +638,43 @@
       background: #0b1120 !important;
       border: 1px solid rgba(255, 255, 255, 0.18) !important;
       color: #ffffff !important;
+      transition: transform 0.18s ease, border-color 0.18s ease, color 0.18s ease !important;
+    }
+    html.dark-theme .table-card .btn:not(.btn-primary):not(.btn-success):hover,
+    html.dark-theme .toolbar .btn:not(.btn-primary):not(.btn-success):hover,
+    html.dark-theme .entity-card-actions .btn:not(.btn-primary):hover,
+    html.dark-theme .ap-actions .btn:not(.btn-success):hover {
+      border-color: #f5c451 !important;
+      color: #f5c451 !important;
+      transform: translateY(-1px);
+    }
+    #sectionVendors .table-card td:last-child,
+    #sectionDrivers .table-card td:last-child {
+      white-space: nowrap;
+    }
+    html.dark-theme #driverHistoryModal h3,
+    html.dark-theme #driverHistoryContent div[style*="color:#1e3a8a"] {
+      color: #f5c451 !important;
+    }
+    html.dark-theme #driverHistoryContent b[style*="color:#0f172a"] {
+      color: #ffffff !important;
+    }
+    html.dark-theme #driverHistoryContent b[style*="color:#16a34a"] {
+      color: #f5c451 !important;
+    }
+    html.dark-theme #driverHistoryContent span[style*="color:#64748b"],
+    html.dark-theme #driverHistoryContent td[style*="color:#475569"] {
+      color: rgba(255, 255, 255, 0.68) !important;
+    }
+    html.dark-theme #driverHistoryContent span[style*="background:#dcfce7"] {
+      background: rgba(245, 196, 81, 0.16) !important;
+      color: #f5c451 !important;
+      border: 1px solid rgba(245, 196, 81, 0.45);
+    }
+    html.dark-theme #driverHistoryContent span[style*="background:#f1f5f9"] {
+      background: #0b1120 !important;
+      color: #ffffff !important;
+      border: 1px solid rgba(255, 255, 255, 0.16);
     }
     html.dark-theme #approvalDatePopover {
       background: #131b2e !important;
@@ -1905,7 +1944,7 @@
       // Đăng ký Service Worker cho Admin PWA & tự động reload khi có bản mới (tránh iOS PWA bị kẹt cache cũ)
       if ('serviceWorker' in navigator) {
         const hadController = Boolean(navigator.serviceWorker.controller);
-        const swPath = window.location.pathname.includes('/admin') ? '/admin/sw.js?v=11' : 'sw.js?v=11';
+        const swPath = window.location.pathname.includes('/admin') ? '/admin/sw.js?v=12' : 'sw.js?v=12';
         navigator.serviceWorker.register(swPath).then((reg) => {
           swRegistration = reg;
           try { reg.update(); } catch (_) {}
