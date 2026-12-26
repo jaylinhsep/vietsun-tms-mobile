@@ -2371,7 +2371,7 @@ try {
 
     // Đảm bảo bảng lưu Link định vị Google Maps (tms_trip_gps + cột gps_link trên tms_warehouses_2026)
     $ensureGpsSchema = function($pdo) {
-        $flag = sys_get_temp_dir() . '/vietsun_gps_schema_v2.flag';
+        $flag = sys_get_temp_dir() . '/vietsun_gps_schema_v3.flag';
         if (file_exists($flag)) return;
         try {
             $pdo->exec("
@@ -2399,11 +2399,14 @@ try {
                         OR UPPER(TRIM(COALESCE(`dia_chi`, ''))) IN ('THONG BAO SAU', 'THÔNG BÁO SAU', 'CHUA CAP NHAT', 'CHƯA CẬP NHẬT', '.', '-', '--')
                       )
                 ");
+                // Xóa sạch link định vị bị lây lan nhầm (mXj7WhEEg3jvnLyv5) khỏi tất cả các kho trong tms_warehouses_2026
+                $pdo->exec("UPDATE `tms_warehouses_2026` SET `gps_link` = '' WHERE `gps_link` LIKE '%mXj7WhEEg3jvnLyv5%'");
             }
             $pdo->exec("
                 DELETE FROM `tms_trip_gps`
                 WHERE UPPER(TRIM(COALESCE(`kho_name`, ''))) IN ('THONG BAO SAU', 'THÔNG BÁO SAU', 'CHUA CAP NHAT', 'CHƯA CẬP NHẬT', '.', '-', '--')
                    OR UPPER(TRIM(COALESCE(`dia_chi`, ''))) IN ('THONG BAO SAU', 'THÔNG BÁO SAU', 'CHUA CAP NHAT', 'CHƯA CẬP NHẬT', '.', '-', '--')
+                   OR `gps_link` LIKE '%mXj7WhEEg3jvnLyv5%'
             ");
             @file_put_contents($flag, '1');
         } catch (Exception $e) {}
