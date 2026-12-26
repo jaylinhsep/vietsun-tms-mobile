@@ -1715,13 +1715,9 @@
         const addrText = [t.diaChiNhanPo, t.tinhNhanPo ? `(${t.tinhNhanPo})` : ''].filter(Boolean).join(' ');
         const rawGpsLink = String(t._gpsLink || '').trim();
         const hasExactGps = /^https?:\/\//i.test(rawGpsLink);
-        const mapSearchQuery = [warehouseTitle !== 'Chưa rõ tên kho' ? warehouseTitle : '', t.diaChiNhanPo, t.tinhNhanPo]
-          .map(x => String(x || '').trim())
-          .filter(x => x && x !== '.' && x !== 'THONG BAO SAU')
-          .join(', ');
-        const mapsNavUrl = hasExactGps
-          ? rawGpsLink
-          : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapSearchQuery || 'Việt Nam')}`;
+        const navBtnHtml = hasExactGps
+          ? `<a href="${rawGpsLink}" target="_blank" rel="noopener" class="btn" style="background:#0d9488;color:#fff;flex:1 1 30%;text-decoration:none;padding:9px 6px;" title="Mở định vị Google Maps chính xác">🧭 Định vị</a>`
+          : '';
 
         return `
           <div class="trip-card ${typeClass} ${freshClass}" id="driverCard_${t.idPo}" onclick="ackDriverFreshTrip('${t.idPo}')">
@@ -1784,7 +1780,7 @@
             ${getTripTmsNoteHtml(t)}
 
             <div class="btn-row" style="margin-top:9px;gap:6px;">
-              <a href="${mapsNavUrl}" target="_blank" rel="noopener" class="btn" style="background:${hasExactGps ? '#0d9488' : '#3b82f6'};color:#fff;flex:1 1 30%;text-decoration:none;padding:9px 6px;" title="${hasExactGps ? 'Mở định vị Google Maps chính xác' : 'Mở Google Maps tìm địa chỉ kho'}">🧭 ${hasExactGps ? 'Định vị' : 'Chỉ đường'}</a>
+              ${navBtnHtml}
               <button class="btn" style="background:#fff;color:#0068ff;border:1px solid #93c5fd;flex:1 1 30%;padding:9px 6px;" onclick="shareDriverTripZalo('${t.idPo}')">💬 Share Zalo</button>
               <button class="btn" style="background:#f8fafc;color:#334155;border:1px solid #cbd5e1;flex:1 1 28%;padding:9px 6px;" onclick="copyDriverTripText('${t.idPo}')">📋 Copy TT</button>
             </div>
