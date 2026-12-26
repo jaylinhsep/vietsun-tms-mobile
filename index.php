@@ -4386,7 +4386,7 @@ if (isset($_GET['api']) || isset($_GET['route'])) {
     function resolveGpsLinkForWarehouseOnly(khoName, diaChi) {
       const kCode = toCleanUpperCode(khoName || "");
       const aCode = toCleanUpperCode(diaChi || "");
-      if (GPS_PLACEHOLDER_CODES.has(kCode) && (!aCode || GPS_PLACEHOLDER_CODES.has(aCode))) {
+      if (GPS_PLACEHOLDER_CODES.has(kCode)) {
         return "";
       }
       const kaKey = `${kCode}||${aCode}`;

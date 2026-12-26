@@ -5233,7 +5233,7 @@ try {
             exit;
         }
 
-        // POST cuoc/clear-gps-batch: Xóa link GPS hàng loạt cho các kho đã chọn (dọn các kho bị gắn nhầm GPS từ trước)
+        // POST cuoc/clear-gps-batch: Xóa link GPS hàng loạt cho các kho đã chọn (dọn sạch cả ở tms_warehouses_2026 lẫn tms_trip_gps)
         if ($route === 'cuoc/clear-gps-batch') {
             $whCodes = $jsonBody['wh_codes'] ?? [];
             if (empty($whCodes)) {
@@ -5241,16 +5241,26 @@ try {
                 echo json_encode(['ok' => false, 'error' => 'Chưa chọn Mã Kho cần xóa GPS!']);
                 exit;
             }
-            $st = $pdo->prepare("UPDATE tms_warehouses_2026 SET gps_link = '' WHERE wh_code = ?");
+            $stSel = $pdo->prepare("SELECT kho_name, dia_chi, gps_link FROM tms_warehouses_2026 WHERE wh_code = ? LIMIT 1");
+            $stUp = $pdo->prepare("UPDATE tms_warehouses_2026 SET gps_link = '' WHERE wh_code = ?");
+            $stDelTrip = $pdo->prepare("DELETE FROM tms_trip_gps WHERE kho_name = ? AND (dia_chi = ? OR gps_link = ?)");
             $cnt = 0;
             foreach ($whCodes as $wc) {
-                $st->execute([trim((string)$wc)]);
+                $code = trim((string)$wc);
+                $stSel->execute([$code]);
+                $row = $stSel->fetch();
+                $stUp->execute([$code]);
+                if ($row) {
+                    try {
+                        $stDelTrip->execute([$row['kho_name'] ?? '', $row['dia_chi'] ?? '', $row['gps_link'] ?? '']);
+                    } catch (Exception $e) {}
+                }
                 $cnt++;
             }
             echo json_encode([
                 'ok'      => true,
                 'cleared' => $cnt,
-                'message' => "Đã xóa link định vị GPS khỏi $cnt mã kho đã chọn!"
+                'message' => "Đã xóa link định vị GPS khỏi $cnt mã kho đã chọn (và các chuyến liên quan)!"
             ]);
             exit;
         }
