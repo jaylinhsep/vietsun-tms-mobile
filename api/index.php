@@ -3986,35 +3986,37 @@ try {
                         }
                         $adjPct = isset($pm['adj_percent']) ? (float)$pm['adj_percent'] : 0.0;
                         $factor = 1.0 + ($adjPct / 100.0);
+                        $vatPct = isset($pm['vat_percent']) ? (float)$pm['vat_percent'] : 8.0;
+                        $vatFactor = 1.0 + ($vatPct / 100.0);
                         $srcTable = $pr[$basePid];
                         $newTable = [];
 
                         $vsSrc = $srcTable['VIETSUN'] ?? ['c20' => 0, 'c40' => 0, 'c20_no_vat' => 0, 'c40_no_vat' => 0];
-                        $vsNoVat20 = !empty($vsSrc['c20_no_vat']) ? (float)$vsSrc['c20_no_vat'] : (!empty($vsSrc['c20']) ? ((float)$vsSrc['c20'] / 1.08) : 0.0);
-                        $vsNoVat40 = !empty($vsSrc['c40_no_vat']) ? (float)$vsSrc['c40_no_vat'] : (!empty($vsSrc['c40']) ? ((float)$vsSrc['c40'] / 1.08) : 0.0);
+                        $vsNoVat20 = !empty($vsSrc['c20_no_vat']) ? (float)$vsSrc['c20_no_vat'] : (!empty($vsSrc['c20']) ? ((float)$vsSrc['c20'] / $vatFactor) : 0.0);
+                        $vsNoVat40 = !empty($vsSrc['c40_no_vat']) ? (float)$vsSrc['c40_no_vat'] : (!empty($vsSrc['c40']) ? ((float)$vsSrc['c40'] / $vatFactor) : 0.0);
 
                         $newVsNoVat20 = $vsNoVat20 > 0 ? ($vsNoVat20 * $factor) : 0.0;
                         $newVsNoVat40 = $vsNoVat40 > 0 ? ($vsNoVat40 * $factor) : 0.0;
                         $newTable['VIETSUN'] = [
                             'c20_no_vat' => $newVsNoVat20,
                             'c40_no_vat' => $newVsNoVat40,
-                            'c20'        => $newVsNoVat20 > 0 ? (int)floor($newVsNoVat20 * 1.08 + 1e-9) : 0,
-                            'c40'        => $newVsNoVat40 > 0 ? (int)floor($newVsNoVat40 * 1.08 + 1e-9) : 0
+                            'c20'        => $newVsNoVat20 > 0 ? (int)floor($newVsNoVat20 * $vatFactor + 1e-9) : 0,
+                            'c40'        => $newVsNoVat40 > 0 ? (int)floor($newVsNoVat40 * $vatFactor + 1e-9) : 0
                         ];
 
                         foreach ($carriers as $cName) {
                             if ($cName === 'VIETSUN') continue;
                             $cSrc = $srcTable[$cName] ?? [];
-                            $srcNoVat20 = !empty($cSrc['c20_no_vat']) ? (float)$cSrc['c20_no_vat'] : (!empty($cSrc['c20']) ? ((float)$cSrc['c20'] / 1.08) : $vsNoVat20);
-                            $srcNoVat40 = !empty($cSrc['c40_no_vat']) ? (float)$cSrc['c40_no_vat'] : (!empty($cSrc['c40']) ? ((float)$cSrc['c40'] / 1.08) : $vsNoVat40);
+                            $srcNoVat20 = !empty($cSrc['c20_no_vat']) ? (float)$cSrc['c20_no_vat'] : (!empty($cSrc['c20']) ? ((float)$cSrc['c20'] / $vatFactor) : $vsNoVat20);
+                            $srcNoVat40 = !empty($cSrc['c40_no_vat']) ? (float)$cSrc['c40_no_vat'] : (!empty($cSrc['c40']) ? ((float)$cSrc['c40'] / $vatFactor) : $vsNoVat40);
 
                             $newNoVat20 = $srcNoVat20 > 0 ? ($srcNoVat20 * $factor) : 0.0;
                             $newNoVat40 = $srcNoVat40 > 0 ? ($srcNoVat40 * $factor) : 0.0;
                             $newTable[$cName] = [
                                 'c20_no_vat' => $newNoVat20,
                                 'c40_no_vat' => $newNoVat40,
-                                'c20'        => $newNoVat20 > 0 ? (int)floor($newNoVat20 * 1.08 + 1e-9) : 0,
-                                'c40'        => $newNoVat40 > 0 ? (int)floor($newNoVat40 * 1.08 + 1e-9) : 0
+                                'c20'        => $newNoVat20 > 0 ? (int)floor($newNoVat20 * $vatFactor + 1e-9) : 0,
+                                'c40'        => $newNoVat40 > 0 ? (int)floor($newNoVat40 * $vatFactor + 1e-9) : 0
                             ];
                         }
 
@@ -4029,13 +4031,13 @@ try {
                                 $newTable[$cName] = $newTable[$srcCarrier];
                             } else {
                                 $sObj = $newTable[$srcCarrier];
-                                $nv20 = !empty($sObj['c20_no_vat']) ? max(0.0, (float)$sObj['c20_no_vat'] * ($fPct / 100.0) + ($dAmt / 1.08)) : 0.0;
-                                $nv40 = !empty($sObj['c40_no_vat']) ? max(0.0, (float)$sObj['c40_no_vat'] * ($fPct / 100.0) + ($dAmt / 1.08)) : 0.0;
+                                $nv20 = !empty($sObj['c20_no_vat']) ? max(0.0, (float)$sObj['c20_no_vat'] * ($fPct / 100.0) + ($dAmt / $vatFactor)) : 0.0;
+                                $nv40 = !empty($sObj['c40_no_vat']) ? max(0.0, (float)$sObj['c40_no_vat'] * ($fPct / 100.0) + ($dAmt / $vatFactor)) : 0.0;
                                 $newTable[$cName] = [
                                     'c20_no_vat' => $nv20,
                                     'c40_no_vat' => $nv40,
-                                    'c20'        => $nv20 > 0 ? (int)floor($nv20 * 1.08 + 1e-9) : 0,
-                                    'c40'        => $nv40 > 0 ? (int)floor($nv40 * 1.08 + 1e-9) : 0
+                                    'c20'        => $nv20 > 0 ? (int)floor($nv20 * $vatFactor + 1e-9) : 0,
+                                    'c40'        => $nv40 > 0 ? (int)floor($nv40 * $vatFactor + 1e-9) : 0
                                 ];
                             }
                         }
@@ -4442,11 +4444,16 @@ try {
             exit;
         }
 
-        // POST cuoc/create-period: Tạo đợt điều chỉnh giá cước mới (Lấy giá chưa gồm VAT kỳ trước × (1 + %) giữ nguyên số thực -> sau đó INT(× 1.08) ở cột giá gồm VAT 8%) và lưu bảng giá đã điều chỉnh
+        // POST cuoc/create-period: Tạo đợt điều chỉnh giá cước mới (Lấy giá chưa gồm VAT kỳ trước × (1 + %) giữ nguyên số thực -> sau đó INT(× VAT 8% hoặc 10%) ở cột giá gồm VAT)
         if ($route === 'cuoc/create-period') {
             $effectiveDate = trim((string)($jsonBody['effective_date'] ?? date('Y-m-d')));
             $doPrice = (int)($jsonBody['do_price'] ?? 28540);
             $adjPercent = isset($jsonBody['adj_percent']) ? (float)$jsonBody['adj_percent'] : 0.0;
+            $vatPercent = isset($jsonBody['vat_percent']) ? (float)$jsonBody['vat_percent'] : 8.0;
+            if (!in_array($vatPercent, [8.0, 10.0], true) && $vatPercent <= 0) {
+                $vatPercent = 8.0;
+            }
+            $vatFactor = 1.0 + ($vatPercent / 100.0);
             $basePeriodId = trim((string)($jsonBody['base_period_id'] ?? ''));
             $customLabel = trim((string)($jsonBody['label'] ?? ''));
 
@@ -4479,7 +4486,8 @@ try {
             $vnDate = count($parts) === 3 ? ($parts[2] . '/' . $parts[1] . '/' . $parts[0]) : $effectiveDate;
             $signStr = ($adjPercent >= 0 ? '+' : '') . rtrim(rtrim(number_format($adjPercent, 2, '.', ''), '0'), '.') . '%';
             $doFmt = number_format($doPrice, 0, ',', '.');
-            $label = $customLabel !== '' ? $customLabel : "Kỳ {$vnDate} (Dầu DO {$doFmt} đ/lít | {$signStr})";
+            $vatTag = ($vatPercent != 8.0) ? " | VAT {$vatPercent}%" : '';
+            $label = $customLabel !== '' ? $customLabel : "Kỳ {$vnDate} (Dầu DO {$doFmt} đ/lít | {$signStr}{$vatTag})";
 
             $factor = 1.0 + ($adjPercent / 100.0);
             $rawCarriers = $pdo->query("SELECT config_val FROM tms_pricing_config WHERE config_key = 'carriers_json'")->fetchColumn();
@@ -4498,15 +4506,15 @@ try {
                     $srcTable = $pr[$basePeriodId] ?? $br;
 
                     $newTable = [];
-                    // Tính chuẩn VIETSUN: Giá chưa VAT giữ nguyên số thực, CHỈ lấy hàm INT cho cột giá đã bao gồm VAT: INT(new_no_vat * 1.08)
+                    // Tính chuẩn VIETSUN: Giá chưa VAT giữ nguyên số thực, CHỈ lấy hàm INT cho cột giá đã bao gồm VAT: INT(new_no_vat * vatFactor)
                     $vsSrc = $srcTable['VIETSUN'] ?? ['c20' => 0, 'c40' => 0, 'c20_no_vat' => 0, 'c40_no_vat' => 0];
-                    $vsNoVat20 = !empty($vsSrc['c20_no_vat']) ? (float)$vsSrc['c20_no_vat'] : (!empty($vsSrc['c20']) ? ((float)$vsSrc['c20'] / 1.08) : 0.0);
-                    $vsNoVat40 = !empty($vsSrc['c40_no_vat']) ? (float)$vsSrc['c40_no_vat'] : (!empty($vsSrc['c40']) ? ((float)$vsSrc['c40'] / 1.08) : 0.0);
+                    $vsNoVat20 = !empty($vsSrc['c20_no_vat']) ? (float)$vsSrc['c20_no_vat'] : (!empty($vsSrc['c20']) ? ((float)$vsSrc['c20'] / $vatFactor) : 0.0);
+                    $vsNoVat40 = !empty($vsSrc['c40_no_vat']) ? (float)$vsSrc['c40_no_vat'] : (!empty($vsSrc['c40']) ? ((float)$vsSrc['c40'] / $vatFactor) : 0.0);
 
                     $newVsNoVat20 = $vsNoVat20 > 0 ? ($vsNoVat20 * $factor) : 0.0;
                     $newVsNoVat40 = $vsNoVat40 > 0 ? ($vsNoVat40 * $factor) : 0.0;
-                    $newVsVat20 = $newVsNoVat20 > 0 ? (int)floor($newVsNoVat20 * 1.08 + 1e-9) : 0;
-                    $newVsVat40 = $newVsNoVat40 > 0 ? (int)floor($newVsNoVat40 * 1.08 + 1e-9) : 0;
+                    $newVsVat20 = $newVsNoVat20 > 0 ? (int)floor($newVsNoVat20 * $vatFactor + 1e-9) : 0;
+                    $newVsVat40 = $newVsNoVat40 > 0 ? (int)floor($newVsNoVat40 * $vatFactor + 1e-9) : 0;
 
                     $newTable['VIETSUN'] = [
                         'c20_no_vat' => $newVsNoVat20,
@@ -4519,16 +4527,16 @@ try {
                     foreach ($carriers as $cName) {
                         if ($cName === 'VIETSUN') continue;
                         $cSrc = $srcTable[$cName] ?? [];
-                        $srcNoVat20 = !empty($cSrc['c20_no_vat']) ? (float)$cSrc['c20_no_vat'] : (!empty($cSrc['c20']) ? ((float)$cSrc['c20'] / 1.08) : $vsNoVat20);
-                        $srcNoVat40 = !empty($cSrc['c40_no_vat']) ? (float)$cSrc['c40_no_vat'] : (!empty($cSrc['c40']) ? ((float)$cSrc['c40'] / 1.08) : $vsNoVat40);
+                        $srcNoVat20 = !empty($cSrc['c20_no_vat']) ? (float)$cSrc['c20_no_vat'] : (!empty($cSrc['c20']) ? ((float)$cSrc['c20'] / $vatFactor) : $vsNoVat20);
+                        $srcNoVat40 = !empty($cSrc['c40_no_vat']) ? (float)$cSrc['c40_no_vat'] : (!empty($cSrc['c40']) ? ((float)$cSrc['c40'] / $vatFactor) : $vsNoVat40);
 
                         $newNoVat20 = $srcNoVat20 > 0 ? ($srcNoVat20 * $factor) : 0.0;
                         $newNoVat40 = $srcNoVat40 > 0 ? ($srcNoVat40 * $factor) : 0.0;
                         $newTable[$cName] = [
                             'c20_no_vat' => $newNoVat20,
                             'c40_no_vat' => $newNoVat40,
-                            'c20'        => $newNoVat20 > 0 ? (int)floor($newNoVat20 * 1.08 + 1e-9) : 0,
-                            'c40'        => $newNoVat40 > 0 ? (int)floor($newNoVat40 * 1.08 + 1e-9) : 0
+                            'c20'        => $newNoVat20 > 0 ? (int)floor($newNoVat20 * $vatFactor + 1e-9) : 0,
+                            'c40'        => $newNoVat40 > 0 ? (int)floor($newNoVat40 * $vatFactor + 1e-9) : 0
                         ];
                     }
 
@@ -4544,13 +4552,13 @@ try {
                             $newTable[$cName] = $newTable[$srcCarrier];
                         } else {
                             $sObj = $newTable[$srcCarrier];
-                            $nv20 = !empty($sObj['c20_no_vat']) ? max(0.0, (float)$sObj['c20_no_vat'] * ($fPct / 100.0) + ($dAmt / 1.08)) : 0.0;
-                            $nv40 = !empty($sObj['c40_no_vat']) ? max(0.0, (float)$sObj['c40_no_vat'] * ($fPct / 100.0) + ($dAmt / 1.08)) : 0.0;
+                            $nv20 = !empty($sObj['c20_no_vat']) ? max(0.0, (float)$sObj['c20_no_vat'] * ($fPct / 100.0) + ($dAmt / $vatFactor)) : 0.0;
+                            $nv40 = !empty($sObj['c40_no_vat']) ? max(0.0, (float)$sObj['c40_no_vat'] * ($fPct / 100.0) + ($dAmt / $vatFactor)) : 0.0;
                             $newTable[$cName] = [
                                 'c20_no_vat' => $nv20,
                                 'c40_no_vat' => $nv40,
-                                'c20'        => $nv20 > 0 ? (int)floor($nv20 * 1.08 + 1e-9) : 0,
-                                'c40'        => $nv40 > 0 ? (int)floor($nv40 * 1.08 + 1e-9) : 0
+                                'c20'        => $nv20 > 0 ? (int)floor($nv20 * $vatFactor + 1e-9) : 0,
+                                'c40'        => $nv40 > 0 ? (int)floor($nv40 * $vatFactor + 1e-9) : 0
                             ];
                         }
                     }
@@ -4569,6 +4577,7 @@ try {
                     'label'          => $label,
                     'do_price'       => $doPrice,
                     'adj_percent'    => $adjPercent,
+                    'vat_percent'    => $vatPercent,
                     'base_period_id' => $basePeriodId,
                     'created_at'     => date('Y-m-d H:i:s')
                 ];
@@ -4994,12 +5003,22 @@ try {
             if ($periodId === '') {
                 $periodId = $curActiveId;
             }
+            $rawPeriodsSr = $pdo->query("SELECT config_val FROM tms_pricing_config WHERE config_key = 'periods_json'")->fetchColumn();
+            $periodsSr = json_decode($rawPeriodsSr ?: '[]', true) ?: [];
+            $periodVatPct = 8.0;
+            foreach ($periodsSr as $pSr) {
+                if (($pSr['id'] ?? '') === $periodId) {
+                    $periodVatPct = isset($pSr['vat_percent']) ? (float)$pSr['vat_percent'] : 8.0;
+                    break;
+                }
+            }
+            $vatFactorSr = 1.0 + ($periodVatPct / 100.0);
 
             // Chuẩn hóa c20_no_vat & c40_no_vat và lấp các ô trống bằng giá VIETSUN
             $vs20 = (int)($baseRates['VIETSUN']['c20'] ?? 0);
             $vs40 = (int)($baseRates['VIETSUN']['c40'] ?? 0);
-            $vsNoVat20 = !empty($baseRates['VIETSUN']['c20_no_vat']) ? (float)$baseRates['VIETSUN']['c20_no_vat'] : ($vs20 / 1.08);
-            $vsNoVat40 = !empty($baseRates['VIETSUN']['c40_no_vat']) ? (float)$baseRates['VIETSUN']['c40_no_vat'] : ($vs40 / 1.08);
+            $vsNoVat20 = !empty($baseRates['VIETSUN']['c20_no_vat']) ? (float)$baseRates['VIETSUN']['c20_no_vat'] : ($vs20 / $vatFactorSr);
+            $vsNoVat40 = !empty($baseRates['VIETSUN']['c40_no_vat']) ? (float)$baseRates['VIETSUN']['c40_no_vat'] : ($vs40 / $vatFactorSr);
 
             foreach ($baseRates as $cKey => &$cObj) {
                 $c20 = (int)($cObj['c20'] ?? 0);
@@ -5008,12 +5027,12 @@ try {
                     if ($c20 <= 0) $c20 = $vs20;
                     if ($c40 <= 0) $c40 = $vs40;
                 }
-                $nv20 = !empty($cObj['c20_no_vat']) && abs(floor((float)$cObj['c20_no_vat'] * 1.08 + 1e-9) - $c20) <= 2
+                $nv20 = !empty($cObj['c20_no_vat']) && abs(floor((float)$cObj['c20_no_vat'] * $vatFactorSr + 1e-9) - $c20) <= 2
                     ? (float)$cObj['c20_no_vat']
-                    : ($c20 === $vs20 ? $vsNoVat20 : ($c20 / 1.08));
-                $nv40 = !empty($cObj['c40_no_vat']) && abs(floor((float)$cObj['c40_no_vat'] * 1.08 + 1e-9) - $c40) <= 2
+                    : ($c20 === $vs20 ? $vsNoVat20 : ($c20 / $vatFactorSr));
+                $nv40 = !empty($cObj['c40_no_vat']) && abs(floor((float)$cObj['c40_no_vat'] * $vatFactorSr + 1e-9) - $c40) <= 2
                     ? (float)$cObj['c40_no_vat']
-                    : ($c40 === $vs40 ? $vsNoVat40 : ($c40 / 1.08));
+                    : ($c40 === $vs40 ? $vsNoVat40 : ($c40 / $vatFactorSr));
                 $cObj = [
                     'c20'        => $c20,
                     'c40'        => $c40,
@@ -5035,13 +5054,13 @@ try {
                         $baseRates[$vTarget] = $baseRates[$srcCarrier];
                     } else {
                         $sObj = $baseRates[$srcCarrier];
-                        $nv20 = !empty($sObj['c20_no_vat']) ? max(0.0, (float)$sObj['c20_no_vat'] * ($fPct / 100.0) + ($dAmt / 1.08)) : 0.0;
-                        $nv40 = !empty($sObj['c40_no_vat']) ? max(0.0, (float)$sObj['c40_no_vat'] * ($fPct / 100.0) + ($dAmt / 1.08)) : 0.0;
+                        $nv20 = !empty($sObj['c20_no_vat']) ? max(0.0, (float)$sObj['c20_no_vat'] * ($fPct / 100.0) + ($dAmt / $vatFactorSr)) : 0.0;
+                        $nv40 = !empty($sObj['c40_no_vat']) ? max(0.0, (float)$sObj['c40_no_vat'] * ($fPct / 100.0) + ($dAmt / $vatFactorSr)) : 0.0;
                         $baseRates[$vTarget] = [
                             'c20_no_vat' => $nv20,
                             'c40_no_vat' => $nv40,
-                            'c20'        => $nv20 > 0 ? (int)floor($nv20 * 1.08 + 1e-9) : 0,
-                            'c40'        => $nv40 > 0 ? (int)floor($nv40 * 1.08 + 1e-9) : 0
+                            'c20'        => $nv20 > 0 ? (int)floor($nv20 * $vatFactorSr + 1e-9) : 0,
+                            'c40'        => $nv40 > 0 ? (int)floor($nv40 * $vatFactorSr + 1e-9) : 0
                         ];
                     }
                 }

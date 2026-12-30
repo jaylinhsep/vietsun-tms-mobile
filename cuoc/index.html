@@ -1195,9 +1195,9 @@
         </div>
 
         <div style="background:#fffbeb; border:1px solid #fcd34d; border-radius:8px; padding:12px; margin-bottom:14px; font-size:12px; color:#92400e; line-height:1.5;">
-          📐 <strong>Quy tắc tính chuẩn Excel từ kỳ 25/08/2026 (Chỉ lấy hàm <code>=INT(...)</code> cho cột Giá đã bao gồm VAT):</strong><br/>
-          • Bước 1: Lấy <strong>Giá chưa gồm VAT</strong> của kỳ trước nhân với hệ số biến động (giữ nguyên số thực): <code>Giá_Chưa_VAT_Mới = Giá_Chưa_VAT_Kỳ_Trước × (1 + % Điều_Chỉnh)</code><br/>
-          • Bước 2: Nhân tiếp <strong>8% VAT</strong> và chỉ lấy phần nguyên ở cột này: <code>Giá_Chuẩn_Gồm_VAT = INT(Giá_Chưa_VAT_Mới × 1.08)</code><br/>
+          📐 <strong>Quy tắc tính chuẩn Excel (Chỉ lấy hàm <code>=INT(...)</code> cho cột Giá đã bao gồm VAT):</strong><br/>
+          • Bước 1: Lấy <strong>Giá chưa gồm VAT</strong> của kỳ trước nhân với hệ số biến động (nếu giữ nguyên giá DO thì để <code>0%</code>): <code>Giá_Chưa_VAT_Mới = Giá_Chưa_VAT_Kỳ_Trước × (1 + % Điều_Chỉnh)</code><br/>
+          • Bước 2: Nhân tiếp <strong>Thuế VAT (8% hoặc 10%)</strong> và chỉ lấy phần nguyên ở cột này: <code>Giá_Chuẩn_Gồm_VAT = INT(Giá_Chưa_VAT_Mới × (1 + % VAT))</code><br/>
           • Bước 3: Các Vendor khác lấy theo giá <strong>NHAT SON</strong> (hoặc đơn vị nguồn đã liên kết) sẽ <strong>tự động nhảy giá theo</strong> ngay khi điều chỉnh!
         </div>
 
@@ -1212,16 +1212,23 @@
             <input type="date" id="fmPeriodDate" class="input" style="font-weight:700;" onchange="updatePeriodFormulaPreview()" />
           </div>
           <div class="form-group">
-            <label>3. GIÁ DẦU DO KỲ MỚI (VNĐ / LÍT)</label>
+            <label>3. GIÁ DẦU DO KỲ MỚI (VNĐ / LÍT — Giữ nguyên nếu lấy theo 22/12)</label>
             <input type="number" step="10" id="fmPeriodDoPrice" class="input" value="28540" placeholder="VD: 28540" oninput="updatePeriodFormulaPreview()" />
           </div>
           <div class="form-group">
-            <label>4. MỨC ĐIỀU CHỈNH TĂNG / GIẢM (%)</label>
-            <input type="number" step="0.1" id="fmPeriodAdjPct" class="input" value="3.2" placeholder="VD: 3.2 hoặc -2.5" style="font-weight:800; color:#b45309;" oninput="updatePeriodFormulaPreview()" />
+            <label>4. MỨC ĐIỀU CHỈNH TĂNG / GIẢM DO (%) — Để 0 nếu chỉ đổi VAT</label>
+            <input type="number" step="0.1" id="fmPeriodAdjPct" class="input" value="0" placeholder="VD: 0, 3.2 hoặc -2.5" style="font-weight:800; color:#b45309;" oninput="updatePeriodFormulaPreview()" />
           </div>
           <div class="form-group">
-            <label>5. GHI CHÚ / TÊN KỲ (Để trống sẽ tự tạo theo Ngày & Giá DO)</label>
-            <input type="text" id="fmPeriodLabel" class="input" placeholder="Tự động: Kỳ DD/MM/YYYY (Dầu DO ...)" />
+            <label>5. MỨC THUẾ VAT ÁP DỤNG CHO KỲ MỚI</label>
+            <select id="fmPeriodVatRate" class="select" style="font-weight:800; color:#b91c1c;" onchange="updatePeriodFormulaPreview()">
+              <option value="8">VAT 8% (× 1.08)</option>
+              <option value="10">VAT 10% (× 1.10 — Áp dụng từ 01/01/2027)</option>
+            </select>
+          </div>
+          <div class="form-group full">
+            <label>6. GHI CHÚ / TÊN KỲ (Để trống sẽ tự tạo theo Ngày, Giá DO & VAT)</label>
+            <input type="text" id="fmPeriodLabel" class="input" placeholder="Tự động: Kỳ DD/MM/YYYY (Dầu DO ... | VAT ...)" />
           </div>
         </div>
 
@@ -1353,6 +1360,12 @@
       return periods.find(p => p.id === currentPeriodId) || periods[periods.length - 1] || DEFAULT_PERIODS[2];
     }
 
+    function getCurrentPeriodVatPercent() {
+      const pm = getCurrentPeriodMeta();
+      const v = Number(pm?.vat_percent || 8);
+      return v > 0 ? v : 8;
+    }
+
     // Lấy bảng giá của tuyến đường theo kỳ đang chọn (currentPeriodId)
     function getRouteRatesForCurrentPeriod(route) {
       if (!route) return {};
@@ -1362,25 +1375,26 @@
       return route.base_rates || {};
     }
 
-    // Lấy đơn giá hiển thị (Đã gồm VAT 8% hoặc Chưa gồm VAT) cho 1 nhà xe trên 1 tuyến, nếu trống tự lấy theo VIETSUN
+    // Lấy đơn giá hiển thị (Đã gồm VAT 8%/10% hoặc Chưa gồm VAT) cho 1 nhà xe trên 1 tuyến, nếu trống tự lấy theo VIETSUN
     function getRouteCarrierRate(route, carrierKey, sizeKey = 'c20') {
       if (!route) return 0;
       const tbl = getRouteRatesForCurrentPeriod(route);
       const vsObj = tbl['VIETSUN'] || {};
       const cObj = tbl[carrierKey] || {};
       const noVatKey = sizeKey === 'c40' ? 'c40_no_vat' : 'c20_no_vat';
+      const vatFactor = 1 + (getCurrentPeriodVatPercent() / 100);
 
       if (vatMode === 'no_vat') {
         let nv = Number(cObj[noVatKey] || 0);
         if (!nv || nv <= 0) {
           const v = Number(cObj[sizeKey] || 0);
-          nv = v > 0 ? (v / 1.08) : 0;
+          nv = v > 0 ? (v / vatFactor) : 0;
         }
         if ((!nv || nv <= 0) && carrierKey !== 'VIETSUN') {
           nv = Number(vsObj[noVatKey] || 0);
           if (!nv || nv <= 0) {
             const vVs = Number(vsObj[sizeKey] || 0);
-            nv = vVs > 0 ? (vVs / 1.08) : 0;
+            nv = vVs > 0 ? (vVs / vatFactor) : 0;
           }
         }
         return nv > 0 ? Math.round(nv) : 0;
@@ -1565,8 +1579,11 @@
       const shortDate = pParts.length >= 3 ? `${pParts[2]}/${pParts[1]}/${pParts[0]}` : pm.id;
       const pctNum = Number(pm.adj_percent || 0);
       const signPct = (pctNum >= 0 ? '+' : '') + pctNum + '%';
+      const vatPct = getCurrentPeriodVatPercent();
       document.getElementById('statAdjDisplay').textContent = `Kỳ ${shortDate} (${signPct})`;
-      document.getElementById('statDoBase').textContent = `Dầu DO: ${Number(pm.do_price || 28540).toLocaleString('vi-VN')} đ/lít • ${vatMode === 'vat' ? 'Giá đã gồm VAT 8%' : 'Giá chưa gồm VAT'}`;
+      document.getElementById('statDoBase').textContent = `Dầu DO: ${Number(pm.do_price || 28540).toLocaleString('vi-VN')} đ/lít • ${vatMode === 'vat' ? `Giá đã gồm VAT ${vatPct}%` : 'Giá chưa gồm VAT'}`;
+      const btnVat = document.getElementById('modeBtnVat');
+      if (btnVat) btnVat.textContent = `Đã gồm VAT ${vatPct}%`;
 
       // Build datalist for route pickers (including NGOAI-LE option)
       const dl = document.getElementById('routesDatalist');
@@ -1658,7 +1675,9 @@
       const pm = getCurrentPeriodMeta();
       document.getElementById('fmPeriodDate').value = new Date().toISOString().slice(0, 10);
       document.getElementById('fmPeriodDoPrice').value = pm.do_price || 28540;
-      document.getElementById('fmPeriodAdjPct').value = '3.2';
+      document.getElementById('fmPeriodAdjPct').value = '0';
+      const vatSel = document.getElementById('fmPeriodVatRate');
+      if (vatSel) vatSel.value = String(pm.vat_percent || 8);
       document.getElementById('fmPeriodLabel').value = '';
 
       renderSavedPeriodsInModal();
@@ -1686,7 +1705,7 @@
                 ${isAct ? `<span style="background:#dcfce7; color:#15803d; padding:1px 7px; border-radius:99px; font-size:10.5px; margin-left:6px;">Đang áp dụng</span>` : ''}
               </div>
               <div style="font-size:11px; color:#64748b; margin-top:2px;">
-                Mã kỳ: <code>${p.id}</code> • Dầu DO: <strong>${Number(p.do_price || 0).toLocaleString('vi-VN')} đ/lít</strong> • Điều chỉnh: <strong>${Number(p.adj_percent || 0) >= 0 ? '+' : ''}${p.adj_percent}%</strong> (Từ kỳ gốc: <code>${p.base_period_id || 'Gốc'}</code>)
+                Mã kỳ: <code>${p.id}</code> • Dầu DO: <strong>${Number(p.do_price || 0).toLocaleString('vi-VN')} đ/lít</strong> • Điều chỉnh: <strong>${Number(p.adj_percent || 0) >= 0 ? '+' : ''}${p.adj_percent}%</strong> • VAT: <strong style="color:#b91c1c;">${p.vat_percent || 8}%</strong> (Từ kỳ gốc: <code>${p.base_period_id || 'Gốc'}</code>)
               </div>
             </div>
             <div style="display:flex; gap:6px; align-items:center;">
@@ -1715,7 +1734,9 @@
     function updatePeriodFormulaPreview() {
       const baseId = document.getElementById('fmPeriodBaseId').value || currentPeriodId;
       const pct = parseFloat(document.getElementById('fmPeriodAdjPct').value || '0');
+      const vatPct = parseFloat(document.getElementById('fmPeriodVatRate')?.value || '8');
       const factor = 1 + (pct / 100);
+      const vatFactor = 1 + (vatPct / 100);
       const r1 = appData.routes[0]; // BI-KĐA-001 (KCN Đồng An 2)
       const r9 = appData.routes[8]; // BI-KBĐ-009 (KCN Bình Đường - Dĩ An)
       const previewBox = document.getElementById('periodFormulaPreviewBox');
@@ -1725,11 +1746,13 @@
         if (!rt) return '';
         const srcTbl = (rt.period_rates && rt.period_rates[baseId]) ? rt.period_rates[baseId] : (rt.base_rates || {});
         const vs = srcTbl['VIETSUN'] || {};
-        const prevNoVat20 = Number(vs.c20_no_vat || (vs.c20 ? vs.c20 / 1.08 : 0));
+        const prevBasePm = getPeriods().find(p => p.id === baseId);
+        const prevVatFactor = 1 + (Number(prevBasePm?.vat_percent || 8) / 100);
+        const prevNoVat20 = Number(vs.c20_no_vat || (vs.c20 ? vs.c20 / prevVatFactor : 0));
         const prevVat20 = Number(vs.c20 || 0);
         const newNoVat20 = prevNoVat20 * factor;
-        const newVat20 = Math.floor(newNoVat20 * 1.08 + 1e-9);
-        return `• <strong>${rt.route_code} (${rt.dia_diem} - Cont 20')</strong>: Giá kỳ trước = <strong>${fmtMoney(prevVat20)}đ</strong> (Chưa VAT: <code>${fmtMoney(Math.round(prevNoVat20))}đ</code>) ➔ <code>× ${pct >= 0 ? '+' : ''}${pct}%</code> ra Chưa VAT mới = <code>${fmtMoney(Math.round(newNoVat20))}đ</code> ➔ <code>INT(× 8% VAT)</code> = <strong style="color:#15803d; font-size:13px;">${fmtMoney(newVat20)} đ</strong>`;
+        const newVat20 = Math.floor(newNoVat20 * vatFactor + 1e-9);
+        return `• <strong>${rt.route_code} (${rt.dia_diem} - Cont 20')</strong>: Giá kỳ trước = <strong>${fmtMoney(prevVat20)}đ</strong> (Chưa VAT: <code>${fmtMoney(Math.round(prevNoVat20))}đ</code>) ➔ <code>× ${pct >= 0 ? '+' : ''}${pct}%</code> ra Chưa VAT mới = <code>${fmtMoney(Math.round(newNoVat20))}đ</code> ➔ <code>INT(× ${vatPct}% VAT)</code> = <strong style="color:#15803d; font-size:13px;">${fmtMoney(newVat20)} đ</strong>`;
       };
 
       previewBox.innerHTML = `
@@ -1765,6 +1788,7 @@
       const effective_date = document.getElementById('fmPeriodDate').value;
       const do_price = parseInt(document.getElementById('fmPeriodDoPrice').value || '28540', 10);
       const adj_percent = parseFloat(document.getElementById('fmPeriodAdjPct').value || '0');
+      const vat_percent = parseFloat(document.getElementById('fmPeriodVatRate')?.value || '8');
       const label = document.getElementById('fmPeriodLabel').value.trim();
 
       if (!effective_date) {
@@ -1781,6 +1805,7 @@
             effective_date,
             do_price,
             adj_percent,
+            vat_percent,
             label
           })
         });
@@ -1903,7 +1928,7 @@
         ? ' • ĐVVT: CHỈ VIETSUN'
         : (selectedCarrier ? ` • ĐVVT: ${selectedCarrier}` : '');
       document.getElementById('routeFilterSummary').textContent =
-        `Đang hiển thị ${list.length} / ${appData.routes.length} mã tuyến${carrierNote} • ${pm.label} • Chế độ: ${vatMode === 'vat' ? 'GIÁ CƯỚC BAO GỒM VAT 8% (CHUẨN)' : 'GIÁ CƯỚC CHƯA BAO GỒM VAT'}`;
+        `Đang hiển thị ${list.length} / ${appData.routes.length} mã tuyến${carrierNote} • ${pm.label} • Chế độ: ${vatMode === 'vat' ? `GIÁ CƯỚC BAO GỒM VAT ${getCurrentPeriodVatPercent()}% (CHUẨN)` : 'GIÁ CƯỚC CHƯA BAO GỒM VAT'}`;
 
       const tbody = document.getElementById('routesTbody');
       tbody.innerHTML = list.map((r, idx) => {
