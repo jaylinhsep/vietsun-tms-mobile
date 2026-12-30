@@ -1856,7 +1856,7 @@
             ? ['VIETSUN', selectedCarrier]
             : allCarriers);
       const thead = document.getElementById('routesThead');
-      const vatBadgeText = vatMode === 'vat' ? 'GỒM VAT 8%' : 'CHƯA VAT';
+      const vatBadgeText = vatMode === 'vat' ? `GỒM VAT ${getCurrentPeriodVatPercent()}%` : 'CHƯA VAT';
       const carrierGroupHeaders = carriers.map(c => {
         const isVs = c === 'VIETSUN';
         const isHighlighted = selectedCarrier && c === selectedCarrier;
