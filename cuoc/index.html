@@ -4029,11 +4029,11 @@
         const c40 = tbl?.[c]?.c40 || tbl?.['VIETSUN']?.c40 || '';
         return `
           <div class="form-group">
-            <label>${c} — CONT 20' (Gồm VAT 8% - ${pm.effective_date || pm.id})</label>
+            <label>${c} — CONT 20' (Gồm VAT ${getCurrentPeriodVatPercent()}% - ${pm.effective_date || pm.id})</label>
             <input type="number" class="input" id="rate_c20_${idx}" data-carrier="${c}" value="${c20}" placeholder="VNĐ Cont 20'" />
           </div>
           <div class="form-group">
-            <label>${c} — CONT 40' (Gồm VAT 8% - ${pm.effective_date || pm.id})</label>
+            <label>${c} — CONT 40' (Gồm VAT ${getCurrentPeriodVatPercent()}% - ${pm.effective_date || pm.id})</label>
             <input type="number" class="input" id="rate_c40_${idx}" data-carrier="${c}" value="${c40}" placeholder="VNĐ Cont 40'" />
           </div>
         `;
